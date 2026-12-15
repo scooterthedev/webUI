@@ -52,10 +52,33 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 #cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0/.55)}
 #cross:before{left:12px;top:0;width:2px;height:26px}#cross:after{top:12px;left:0;height:2px;width:26px}
 .maplibregl-ctrl-group button{width:36px;height:36px}
-@media(pointer:coarse){.maplibregl-ctrl-group button{width:44px;height:44px}input[type=range]{height:44px}}
 .maplibregl-ctrl-attrib{font-size:11px}
-@media(max-width:600px){
- header{padding:6px 8px;gap:6px;flex-wrap:nowrap}
+/* notched phones (viewport-fit=cover): keep the map controls out of the notch, rounded corners and home indicator */
+.maplibregl-ctrl-top-left,.maplibregl-ctrl-bottom-left{left:env(safe-area-inset-left,0)}
+.maplibregl-ctrl-top-right,.maplibregl-ctrl-bottom-right{right:env(safe-area-inset-right,0)}
+.maplibregl-ctrl-bottom-left,.maplibregl-ctrl-bottom-right{bottom:env(safe-area-inset-bottom,0)}
+/* touch screens: every control at least 44 x 44 CSS px */
+@media(pointer:coarse){
+ .maplibregl-ctrl-group button{width:44px;height:44px}
+ input[type=range]{height:44px}
+ #warn button{min-height:44px;min-width:44px}
+ /* checkboxes: a 44 px target around the usual 20 px box */
+ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:44px;height:44px;margin:0 -12px;flex:none;cursor:pointer;border-radius:4px;
+  background:linear-gradient(var(--land),var(--land)) center/16px 16px no-repeat,linear-gradient(var(--ink),var(--ink)) center/20px 20px no-repeat}
+ input[type=checkbox]:checked{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat,linear-gradient(var(--mag),var(--mag)) center/20px 20px no-repeat}
+ input[type=checkbox]:focus-visible{outline-offset:-10px}
+ /* the attribution (i) toggle and the links inside it */
+ .maplibregl-ctrl-attrib.maplibregl-compact{min-height:44px;border-radius:22px;padding:0 44px 0 0}
+ .maplibregl-ctrl-attrib.maplibregl-compact-show{padding:0 48px 0 12px}
+ .maplibregl-ctrl-top-left>.maplibregl-ctrl-attrib.maplibregl-compact-show,.maplibregl-ctrl-bottom-left>.maplibregl-ctrl-attrib.maplibregl-compact-show{border-radius:22px;padding:0 12px 0 48px}
+ .maplibregl-ctrl-attrib-button{width:44px;height:44px;border-radius:22px;background-size:24px 24px;background-position:center;background-repeat:no-repeat}
+ .maplibregl-ctrl-attrib-inner a{display:inline-flex;align-items:center;min-height:44px}
+ /* open attribution stays clear of the zoom buttons on the right */
+ .maplibregl-ctrl-top-left>.maplibregl-ctrl-attrib.maplibregl-compact-show{max-width:calc(100vw - 150px)}
+}
+/* compact layout for phones, upright (narrow) or sideways (short): title hidden, settings behind the gear */
+@media(max-width:600px),(max-height:500px){
+ header{padding:6px max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));gap:6px;flex-wrap:nowrap}
  h1{display:none}
  .seg{flex:1 1 auto}.seg button{flex:1 1 auto;padding:6px 6px;font-size:13px}
  #gear{display:inline-flex}
@@ -64,11 +87,24 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
  #opts label{justify-content:space-between}
  #opts label:has(input[type=checkbox]){justify-content:flex-start}
  #opts input[type=range]{flex:1;width:auto}
- .legend{left:8px;right:8px;bottom:26px;width:auto;padding:6px 10px}
+ .legend{padding:6px 10px}
  .legend b{font-size:19px}
- #rlab,#resl,#ndvil .rl{display:none}
- .go{flex-wrap:nowrap;overflow-x:auto;margin-top:4px;scrollbar-width:none}.go button{flex:none}
+ #rlab,#resl{display:none}
+ /* fly-to buttons: short names so all five fit one row on a 360 px phone; they wrap rather than clip if not */
+ .go{margin-top:4px;gap:6px}
+ .go button{flex:1 1 auto;padding:6px 4px}
+ .go button[data-short]{font-size:0}
+ .go button[data-short]:before{content:attr(data-short);font-size:13px}
  .go .s{display:none}
+}
+@media(max-width:600px){.legend{left:8px;right:8px;bottom:max(26px,calc(env(safe-area-inset-bottom) + 8px));width:auto}}
+/* sideways phone: legend in the lower left corner, clear of the zoom buttons on the right and of the centre crosshair */
+@media(max-height:500px) and (min-width:601px){
+ .legend{left:max(8px,env(safe-area-inset-left));right:auto;bottom:max(8px,env(safe-area-inset-bottom));width:min(340px,calc(50% - 30px))}
+ .seg{flex:0 1 auto}.seg button{padding:6px 14px}
+ #gear{margin-left:auto}
+ #opts{flex-direction:row;flex-wrap:wrap;gap:0 20px;align-items:center}
+ #opts input[type=range]{flex:none;width:120px}
 }
 </style>
 </head>
@@ -98,7 +134,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 <div class="bar"><i id="lb"></i></div>
 <div class="s" id="load">Connecting…</div>
 <div id="warn" hidden></div>
-<div class="go" id="go"><span class="s">Fly to:</span> <button data-go="banff">Banff town</button><button data-go="louise">Lake Louise</button><button data-go="moraine">Moraine Lake</button><button data-go="lidar">1 m lidar</button><button data-go="V1">Whole park</button></div>
+<div class="go" id="go"><span class="s">Fly to:</span> <button data-go="banff" data-short="Banff" aria-label="Banff town">Banff town</button><button data-go="louise" data-short="Louise" aria-label="Lake Louise">Lake Louise</button><button data-go="moraine" data-short="Moraine" aria-label="Moraine Lake">Moraine Lake</button><button data-go="lidar" data-short="Lidar" aria-label="1 m lidar">1 m lidar</button><button data-go="V1" data-short="Park" aria-label="Whole park">Whole park</button></div>
 </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
@@ -109,7 +145,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 const TS={1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8,13:4,16:8,17:8,18:8};
 const files={};
 const stats={req:{},bytes:{},keys:[]};
-let budget=128*1048576,used=0,statsDirty=false;
+let budget=128*1048576,used=0,demUsed=0,statsDirty=false;
 const cache=new Map(),pending=new Map(),waiterKey=new Map();
 const CH=1024;
 
@@ -225,6 +261,8 @@ async function getRaw(f,l,bx,by,signal){
  const idx=by*L.tx+bx;
  const [off,cnt]=await Promise.all([arrGet(F,L,'off',idx),arrGet(F,L,'cnt',idx)]);
  if(!off||!cnt)return null;
+ // every all-nodata 512 x 512 HRDEM block (bare earth and surface model, all levels) compresses to exactly 3994 bytes
+ if(f[0]==='h'&&cnt===3994)return null;
  if(f==='img'){
   // GDAL COG with MASK_INTERLEAVED_WITH_IMAGERY: [data][4 byte trailer][4 byte mask size][mask data][trailer]
   let b=await rangeFetch(F.url,off,cnt+8+4096,signal);
@@ -246,9 +284,13 @@ async function getRaw(f,l,bx,by,signal){
 }
 function sizeOf(data){let s=64;if(data)for(const k in data){const v=data[k];if(v&&v.byteLength)s+=v.byteLength}return s}
 function put(key,data){
- const old=cache.get(key);if(old){used-=old.size;cache.delete(key)}
- const size=sizeOf(data);cache.set(key,{data,size});used+=size;
- for(const [k,e] of cache){if(used<=budget)break;cache.delete(k);used-=e.size}
+ const old=cache.get(key);if(old){used-=old.size;if(old.dem)demUsed-=old.size;cache.delete(key)}
+ const size=sizeOf(data),dem=key[0]!=='i';cache.set(key,{data,size,dem});used+=size;if(dem)demUsed+=size;
+ if(used<=budget)return;
+ // over budget: the least recently used imagery goes first. A decoded DEM block costs about 1.1 MB to fetch again, four
+ // to five times an imagery block, so DEM blocks are kept while they hold no more than half the budget.
+ for(const [k,e] of cache){if(used<=budget)break;if(e.dem&&demUsed<=budget/2)continue;cache.delete(k);used-=e.size;if(e.dem)demUsed-=e.size}
+ for(const [k,e] of cache){if(used<=budget)break;cache.delete(k);used-=e.size;if(e.dem)demUsed-=e.size}
 }
 function reply(port,msg,tr){try{port.postMessage(msg,tr||[])}catch(e){}}
 function onBlk(port,m){
@@ -432,13 +474,15 @@ function srcRect(g,M,L,m=0){
  const ix0=Math.max(0,Math.floor(sx0)-m),ix1=Math.min(L.W-1,Math.floor(sx1)+1+m),iy0=Math.max(0,Math.floor(sy0)-m),iy1=Math.min(L.H-1,Math.floor(sy1)+1+m);
  return {ix0,ix1,iy0,iy1,ww:ix1-ix0+1,wh:iy1-iy0+1,empty:ix1<ix0||iy1<iy0};
 }
+// g.reg: where output pixel k sits in the tile, in pixels. 0.5 (pixel centres) for images; 0 for terrain tiles, because
+// MapLibre places DEM pixel k at k/dim of the tile (the right and bottom edges come from the neighbouring tiles)
 function coords(g,M,L,wx0,wy0){
- const {gx,gy,G,NP}=g,n=G+1,SX=new Float32Array(NP*NP),SY=new Float32Array(NP*NP),ax=new Float64Array(n),ay=new Float64Array(n);
+ const {gx,gy,G,NP}=g,reg=g.reg==null?0.5:g.reg,n=G+1,SX=new Float32Array(NP*NP),SY=new Float32Array(NP*NP),ax=new Float64Array(n),ay=new Float64Array(n);
  for(let py=0;py<NP;py++){
-  const v=(py+0.5)*G/NP;let j=v|0;if(j>=G)j=G-1;const fv=v-j;
+  const v=(py+reg)*G/NP;let j=v|0;if(j>=G)j=G-1;const fv=v-j;
   for(let i=0;i<n;i++){const a=j*n+i,b=a+n;ax[i]=(gx[a]+(gx[b]-gx[a])*fv-M.ox)/L.rx-0.5-wx0;ay[i]=(M.oy-(gy[a]+(gy[b]-gy[a])*fv))/L.ry-0.5-wy0}
   const row=py*NP;
-  for(let px=0;px<NP;px++){const u=(px+0.5)*G/NP;let i=u|0;if(i>=G)i=G-1;const fu=u-i;SX[row+px]=ax[i]+(ax[i+1]-ax[i])*fu;SY[row+px]=ay[i]+(ay[i+1]-ay[i])*fu}
+  for(let px=0;px<NP;px++){const u=(px+reg)*G/NP;let i=u|0;if(i>=G)i=G-1;const fu=u-i;SX[row+px]=ax[i]+(ax[i+1]-ax[i])*fu;SY[row+px]=ay[i]+(ay[i+1]-ay[i])*fu}
  }
  return {SX,SY};
 }
@@ -451,7 +495,7 @@ async function blocksFor(job,f,l,L,r){
 async function runJob(m){
  const job={id:m.id,cancelled:false,blk:new Set()};jobs.set(m.id,job);
  try{
-  const r=m.kind==='img'?await renderImg(job,m):m.kind==='pt'?await pointElev(job,m):await renderDem(job,m);
+  const r=m.kind==='img'?await renderImg(job,m):m.kind==='pt'?await pointElev(job,m):m.kind==='rel'?await renderRel(job,m):await renderDem(job,m);
   if(job.cancelled)return;
   jobs.delete(m.id);
   self.postMessage(Object.assign({t:'done',id:m.id},r.msg),r.tr||[]);
@@ -566,8 +610,13 @@ async function sampleDem(job,f,l,g,out,strict){
    const t=fx,t2=t*t,t3=t2*t,a0=(-t3+2*t2-t)/2,a1=(3*t3-5*t2+2)/2,a2=(-3*t3+4*t2+t)/2,a3=(t3-t2)/2;
    const u=fy,u2=u*u,u3=u2*u,b0=(-u3+2*u2-u)/2,b1=(3*u3-5*u2+2)/2,b2=(-3*u3+4*u2+u)/2,b3=(u3-u2)/2;
    const row=y=>{const q=y*ww;return Wn[q+xa]*a0+Wn[q+x0]*a1+Wn[q+xc]*a2+Wn[q+xd]*a3};
-   const v=row(ya)*b0+row(y0)*b1+row(yc)*b2+row(yd)*b3;
-   if(v===v){out[i]=v;cnt++;continue}
+   let v=row(ya)*b0+row(y0)*b1+row(yc)*b2+row(yd)*b3;
+   if(v===v){
+    // clamp to the four surrounding posts: no overshoot above a summit post or below a lake surface
+    const p0=Wn[o],p1=Wn[o+dx],p2=Wn[o+dy],p3=Wn[o+dy+dx];
+    const lo=Math.min(p0,p1,p2,p3),hi=Math.max(p0,p1,p2,p3);if(v<lo)v=lo;else if(v>hi)v=hi;
+    out[i]=v;cnt++;continue;
+   }
   }
   const v0=Wn[o],v1=Wn[o+dx],v2=Wn[o+dy],v3=Wn[o+dy+dx];
   const w0=(1-fx)*(1-fy),w1=fx*(1-fy),w2=(1-fx)*fy,w3=fx*fy;
@@ -621,21 +670,79 @@ function encodePNG(rgb,W,H){
  chunk('IEND',0,()=>{});
  return o;
 }
+// MRDEM overview for a terrain tile: the coarsest level whose posts are at most LODF times the tile's pixel size
+const LODF=1.5;
+// ---- relief shading for the basemap outside the park (the imagery covers the park) ----
+// Park footprint from the imagery's coarsest overview mask (one small block, about 600 m per cell)
+let parkP=null;
+function parkMask(job){
+ if(parkP)return parkP;
+ const M=META.img,l=M.levels.length-1,L=M.levels[l];
+ parkP=(async()=>{
+  if(L.tx*L.ty>4)return null;
+  const W=L.tx*L.tw,H=L.ty*L.th,a=new Uint8Array(W*H);
+  for(let by=0;by<L.ty;by++)for(let bx=0;bx<L.tx;bx++){
+   const d=await getBlock({blk:new Set(),cancelled:false},'img',l,bx,by);if(!d)continue;
+   const mk=d.mask?new Uint8Array(d.mask):null;
+   for(let yy=0;yy<L.th;yy++)for(let xx=0;xx<L.tw;xx++){const X=bx*L.tw+xx,Y=by*L.th+yy;if(X<L.W&&Y<L.H&&(!mk||mk[yy*L.tw+xx]))a[Y*W+X]=1}
+  }
+  return {a,W,H,L};
+ })().catch(()=>{parkP=null;return null});
+ return parkP;
+}
+// true when the whole tile (plus one coarse cell) is covered by park imagery: no relief needed there
+async function insidePark(job,z,x,y){
+ const g=grid(z,x,y,256,0,4,toUTM);
+ if(!META.img||g.x1<PARK[0]||g.x0>PARK[2]||g.y1<PARK[1]||g.y0>PARK[3])return false;
+ const c=await parkMask(job);if(!c)return false;
+ const M=META.img,L=c.L;
+ const x0=Math.floor((g.x0-M.ox)/L.rx)-1,x1=Math.floor((g.x1-M.ox)/L.rx)+1,y0=Math.floor((M.oy-g.y1)/L.ry)-1,y1=Math.floor((M.oy-g.y0)/L.ry)+1;
+ if(x0<0||y0<0||x1>=L.W||y1>=L.H)return false;
+ for(let yy=y0;yy<=y1;yy++)for(let xx=x0;xx<=x1;xx++)if(!c.a[yy*c.W+xx])return false;
+ return true;
+}
+// Relief: 256 x 256 shading drawn over a 512 px basemap tile. Heights at texel centres plus a one-texel apron taken
+// from the DEM itself (so no seams at tile edges), from the same MRDEM level as the terrain tile at this zoom.
+// Shade is transparent slate, sunlit slopes get a faint warm white, flat ground is clear: a soft hillshade over the basemap.
+async function renderRel(job,m){
+ const {z,x,y}=m,N=256,NP=N+2;
+ const M=META.mr;if(!M)return EMPTY;
+ if(await insidePark(job,z,x,y))return EMPTY;
+ const g=grid(z,x,y,N,1,z<9?32:16,toLCC);g.reg=0.5;
+ const H=new Float32Array(NP*NP).fill(NaN);
+ if(!await sampleDem(job,'mr',pickLevel(M.levels,2*g.px,LODF),g,H,false))return EMPTY;
+ if(job.cancelled)throw AbortErr();
+ const out=new Uint8ClampedArray(N*N*4),d2=2*g.px;
+ // light from the north-west, 45 degrees up; relief exaggerated 1.6x for the shading only
+ const Lx=-0.5,Ly=0.5,Lz=Math.SQRT1_2,Z=1.6/d2;
+ for(let j=1;j<=N;j++)for(let i=1;i<=N;i++){
+  const k=j*NP+i,gx=Z*(H[k+1]-H[k-1]),gy=Z*(H[k-NP]-H[k+NP]);
+  if(!(gx===gx&&gy===gy))continue;
+  const sh=(-gx*Lx-gy*Ly+Lz)/Math.sqrt(gx*gx+gy*gy+1),dv=sh-Lz,o=((j-1)*N+i-1)*4;
+  if(dv<0){out[o]=38;out[o+1]=44;out[o+2]=54;out[o+3]=Math.min(160,-dv*250)}
+  else{out[o]=255;out[o+1]=252;out[o+2]=240;out[o+3]=Math.min(20,dv*80)}
+ }
+ if(typeof createImageBitmap==='function'){
+  try{const bmp=await createImageBitmap(new ImageData(out,N,N));return {msg:{bmp},tr:[bmp]}}catch(e){}
+ }
+ return {msg:{rgba:out.buffer,w:N,h:N},tr:[out.buffer]};
+}
 async function renderDem(job,m){
  const {z,x,y}=m,N=256,G=z<9?32:16;
  const g=grid(z,x,y,N,0,G,toLCC);
+ // pixel k is the height at k/N of the tile, which is where MapLibre's terrain mesh and its elevation queries put it
+ g.reg=0;
  const H=new Float32Array(N*N).fill(NaN);
- // hillshade tiles (hs) only shade the basemap outside the park: one overview level coarser, no lidar
  // s: surface models (DSM, with trees and buildings) instead of the bare-earth DTMs
- const S=m.s&&!m.hs?'S':'',MR='mr'+S;
- if(META[MR])await sampleDem(job,MR,pickLevel(META[MR].levels,g.px,m.hs?3:1.5),g,H,false);
+ const S=m.s?'S':'',MR='mr'+S;
+ if(META[MR])await sampleDem(job,MR,pickLevel(META[MR].levels,g.px,LODF),g,H,false);
  let lid=null,lidFrac=0;
  const hrs=[];
  // 1 m lidar only matters once a DEM pixel is finer than about 12 m (zoom 13 and up)
- if(z>=13&&!m.hs)for(const f of ['h33'+S,'h34'+S])if(META[f]&&await mayHaveLidar(job,f,g))hrs.push(f);
+ if(z>=13)for(const f of ['h33'+S,'h34'+S])if(META[f]&&await mayHaveLidar(job,f,g))hrs.push(f);
  if(hrs.length){
   const Pf=FEATHER/g.px,P=Math.min(128,Math.ceil(Pf)),NP=N+2*P;
-  const gp=P?grid(z,x,y,N,P,G,toLCC):g;
+  const gp=P?grid(z,x,y,N,P,G,toLCC):g;gp.reg=g.reg;
   const HR=new Float32Array(NP*NP).fill(NaN);
   let cnt=0;
   for(const f of hrs)cnt+=await sampleDem(job,f,pickLevel(META[f].levels,g.px,1.0001),gp,HR,true);
@@ -646,13 +753,13 @@ async function renderDem(job,m){
    for(let yy=NP-1;yy>=0;yy--)for(let xx=NP-1;xx>=0;xx--){const i=yy*NP+xx;let d=D[i];if(!d)continue;
     if(xx<NP-1)d=Math.min(d,D[i+1]+3);if(yy<NP-1){d=Math.min(d,D[i+NP]+3);if(xx<NP-1)d=Math.min(d,D[i+NP+1]+4);if(xx>0)d=Math.min(d,D[i+NP-1]+4)}D[i]=d}
    const ramp=Math.max(1,Math.min(Pf,P||1));
-   lid=new Uint8Array(16*16);const lacc=new Float32Array(256);
+   // lid: the lidar weight of every pixel (0 to 255), so the readout can blend exactly as the mesh does
+   lid=new Uint8Array(N*N);
    for(let yy=0;yy<N;yy++)for(let xx=0;xx<N;xx++){
     const i=(yy+P)*NP+xx+P,hr=HR[i];if(hr!==hr)continue;
     let t=D[i]/3/ramp;if(t>1)t=1;const w=t*t*(3-2*t),o=yy*N+xx,mr=H[o];
-    H[o]=mr===mr?mr+w*(hr-mr):hr;lacc[(yy>>4)*16+(xx>>4)]+=w;lidFrac+=w;
+    H[o]=mr===mr?mr+w*(hr-mr):hr;lid[o]=Math.round(w*255);lidFrac+=w;
    }
-   for(let i=0;i<256;i++)lid[i]=Math.round(lacc[i]/256*255);
    lidFrac/=N*N;
   }
  }
@@ -664,8 +771,8 @@ async function renderDem(job,m){
  const png=encodePNG(rgb,N,N);
  let hmax=-Infinity;for(let i=0;i<N*N;i++){const h=H[i];if(h>-1000&&h<10000&&h>hmax)hmax=h}
  if(hmax===-Infinity)hmax=hmin;
- const msg={png:png.buffer,info:{lidFrac},mm:[hmin,hmax]};if(lid&&lidFrac>0)msg.lid=lid.buffer;
- return {msg,tr:[png.buffer]};
+ const msg={png:png.buffer,info:{lidFrac},mm:[hmin,hmax]},tr=[png.buffer];if(lid&&lidFrac>0){msg.lid=lid.buffer;tr.push(lid.buffer)}
+ return {msg,tr};
 }
 </script>
 
@@ -674,7 +781,7 @@ async function renderDem(job,m){
 'use strict';
 let map=null;
 const done={img:0,dem:0};
-let osmFail=0,peak=0;
+let osmFail=0,peak=0,lastN=0;
 window.__b3={log:[]};
 const $=id=>document.getElementById(id);
 const URLS={
@@ -689,6 +796,8 @@ const PARK_LL=[-117.34,50.68,-115.09,52.29];
 const EARTH=40075016.686;
 const coarse=matchMedia('(pointer: coarse)').matches;
 const small=matchMedia('(max-width: 600px)').matches;
+// phones in either orientation (and other touch screens): compact controls, attribution folded into its (i) button
+const compactUI=coarse||small||matchMedia('(max-height: 500px)').matches;
 const qs=new URLSearchParams(location.search);
 const DEBUG=qs.has('debug');
 const status=t=>{const s=$('status');if(t==null)s.hidden=true;else{s.hidden=false;s.innerHTML=t}};
@@ -703,7 +812,9 @@ const NW=Math.max(2,Math.min(coarse?3:4,(navigator.hardwareConcurrency||4)-1));
 const hub=mkWorker('hub-src');
 const pool=[];
 const jobs=new Map();
-let jobSeq=0,stats={req:{},bytes:{}},failCount=0,lastFail='',fatal=false;
+let jobSeq=0,stats={req:{},bytes:{}},lastFail='',fatal=false;
+// tiles that failed to load, by 'source z/x/y'; a key goes when that tile loads later or its source is reloaded
+const failed=new Map();let failShown=false;
 const lidTiles=new Map();
 let readyResolve;const ready=new Promise(r=>readyResolve=r);
 let dsmWait=null;
@@ -741,7 +852,7 @@ function onWorker(e){
  jobs.delete(m.id);j.W.load--;
  if(DEBUG&&window.__b3.log.length<4000)window.__b3.log.push([Math.round(performance.now()),'done-'+j.kind,j.key,m.t]);
  if(m.t==='done'){
-  if(m.lid)lidTiles.set(j.key,new Uint8Array(m.lid));
+  if(m.lid){lidTiles.delete(j.key);lidTiles.set(j.key,new Uint8Array(m.lid));if(lidTiles.size>200)lidTiles.delete(lidTiles.keys().next().value)}
   if(m.mm&&j.terrain){demStats.set(j.key,m.mm);if(!demDone.has(j.key))demDone.set(j.key,frameNo);if(demStats.size>6000)demStats.delete(demStats.keys().next().value)}
   if(m.pt)j.resolve(m.pt);
   else if(m.empty)j.resolve({data:new ArrayBuffer(0)});
@@ -750,9 +861,11 @@ function onWorker(e){
   else if(m.rgba)createImageBitmap(new ImageData(new Uint8ClampedArray(m.rgba),m.w,m.h)).then(b=>j.resolve({data:b}),j.reject);
   if(j.kind in done)done[j.kind]++;
   if(!fatal&&done.img+done.dem===1)status(null);
+  if(failed.delete(j.kind+' '+j.key))showFail();
  }else{
   if(m.abort)j.reject(new DOMException('aborted','AbortError'));
-  else{failCount++;lastFail=m.msg;j.reject(new Error(m.msg));showFail()}
+  else if(j.kind==='pt')j.reject(new Error(m.msg));
+  else{failed.set(j.kind+' '+j.key,m.msg);lastFail=m.msg;j.reject(new Error(m.msg));showFail()}
  }
  updLoad();
 }
@@ -763,6 +876,17 @@ const demDone=new Map(),demStats=new Map(),imgGate=[];let frameNo=0,gateOk=true;
 // Give MapLibre tight height bounds for tiles whose terrain it has not processed yet, from the terrain tiles our
 // workers already built (MapLibre would otherwise fall back to a coarse ancestor spanning sea level to the peaks).
 const ptCache=[];
+// Four patches below reach into MapLibre internals (_addTerrainIdealTiles, getElevationForLngLatZoom,
+// getMinMaxElevation, calculateTileZoom) plus one read of _inViewTiles. They were written against maplibre-gl 5.24.1
+// and are applied only to that exact version. Whenever one is skipped or falls back to MapLibre's own behaviour, say so
+// in the console once: the page keeps working, but terrain traffic, camera height or tilted-view detail may regress.
+const ML_PIN='5.24.1',mlVer=typeof maplibregl.getVersion==='function'?maplibregl.getVersion():'unknown';
+const mlPinned=mlVer===ML_PIN,guards={};
+window.__b3.guards=guards;
+function guardFallback(name,why){
+ if(guards[name])return;guards[name]=String(why&&why.message||why);
+ console.warn(`[viewer3d] MapLibre patch "${name}" fell back to the library default: ${guards[name]}. Expect more DEM traffic, a wrong camera height or softer terrain. The patches are pinned to maplibre-gl ${ML_PIN}; this page loaded ${mlVer}.`);
+}
 function fallbackElev(ll){
  let best=null,bd=Infinity;
  for(const p of ptCache){const d=Math.hypot((p.lon-ll.lng)*Math.cos(ll.lat*Math.PI/180),p.lat-ll.lat)*111320;if(d<bd){bd=d;best=p}}
@@ -773,12 +897,14 @@ function fallbackElev(ll){
 }
 function patchTerrain(){
  const t=map.terrain;if(!t||t.__b3)return;t.__b3=true;
+ if(!mlPinned){for(const n of ['skip unused DEM tiles','camera height before terrain loads','tile height bounds'])guardFallback(n,'version is not '+ML_PIN);return}
  // MapLibre draws a terrain tile at zoom z with the DEM tile at z-1, yet it also downloads the DEM tiles at z
  // (only their parents are ever used). Skip those unused ones: with MRDEM blocks at about 1 MB each this
  // removes a third or more of the terrain traffic. Tiles at the source maxzoom are kept, they are used directly.
  try{
   const tm=map.style.tileManagers.dem;
-  if(tm&&typeof tm._addTerrainIdealTiles==='function'&&!tm.__b3){
+  if(!tm||typeof tm._addTerrainIdealTiles!=='function')guardFallback('skip unused DEM tiles','tileManagers.dem._addTerrainIdealTiles not found');
+  else if(!tm.__b3){
    tm.__b3=true;
    tm._addTerrainIdealTiles=function(ids){
     const out=[],seen=new Set(),minz=this._source.minzoom,maxz=this._source.maxzoom,add=id=>{if(!seen.has(id.key)){seen.add(id.key);out.push(id)}};
@@ -791,45 +917,115 @@ function patchTerrain(){
     return out;
    };
   }
- }catch(e){console.warn('terrain tile patch skipped',e)}
+ }catch(e){guardFallback('skip unused DEM tiles',e)}
  // When no DEM tile covers a point yet MapLibre reports an elevation of 0, which can drop the camera below the
  // mountains (it then requests tiles for the wrong view and may never recover). Use our own estimate instead.
- const origGE=t.getElevationForLngLatZoom.bind(t);t.__origGE=origGE;
- t.getElevationForLngLatZoom=(lnglat,zoom)=>{
-  try{
-   const {tileID}=t._getOverscaledTileIDFromLngLatZoom(lnglat,zoom);
-   const st=t.tileManager.getSourceTile(tileID,true);
-   if(!st||!st.dem){const fb=fallbackElev(lnglat);if(fb!=null){t.__fb=true;return fb*t.exaggeration}}
-  }catch(e){}
-  t.__fb=false;
-  return origGE(lnglat,zoom);
- };
- const orig=t.getMinMaxElevation.bind(t);
- t.getMinMaxElevation=tileID=>{
-  const r=orig(tileID);
-  try{
-   const own=t.tileManager.getSourceTile(tileID,false);
-   if(own&&own.dem)return r;
-   const c=tileID.canonical;
-   for(let z=Math.min(c.z-1,17),k=0;z>=0&&k<8;z--,k++){
-    const sh=c.z-z,st=demStats.get(z+'/'+(c.x>>sh)+'/'+(c.y>>sh));
-    if(st){const ex=t.exaggeration;return {minElevation:st[0]*ex,maxElevation:st[1]*ex}}
-   }
-  }catch(e){}
-  return r;
- };
+ if(typeof t.getElevationForLngLatZoom!=='function'||typeof t._getOverscaledTileIDFromLngLatZoom!=='function'||!t.tileManager||typeof t.tileManager.getSourceTile!=='function')guardFallback('camera height before terrain loads','terrain internals not found');
+ else{
+  const origGE=t.getElevationForLngLatZoom.bind(t);t.__origGE=origGE;
+  t.getElevationForLngLatZoom=(lnglat,zoom)=>{
+   try{
+    const {tileID}=t._getOverscaledTileIDFromLngLatZoom(lnglat,zoom);
+    const st=t.tileManager.getSourceTile(tileID,true);
+    if(!st||!st.dem){const fb=fallbackElev(lnglat);if(fb!=null){t.__fb=true;return fb*t.exaggeration}}
+   }catch(e){guardFallback('camera height before terrain loads',e)}
+   t.__fb=false;
+   return origGE(lnglat,zoom);
+  };
+ }
+ if(typeof t.getMinMaxElevation!=='function'||!t.tileManager||typeof t.tileManager.getSourceTile!=='function')guardFallback('tile height bounds','terrain internals not found');
+ else{
+  const orig=t.getMinMaxElevation.bind(t);
+  t.getMinMaxElevation=tileID=>{
+   const r=orig(tileID);
+   try{
+    const own=t.tileManager.getSourceTile(tileID,false);
+    if(own&&own.dem)return r;
+    const c=tileID.canonical;
+    for(let z=Math.min(c.z-1,17),k=0;z>=0&&k<8;z--,k++){
+     const sh=c.z-z,st=demStats.get(z+'/'+(c.x>>sh)+'/'+(c.y>>sh));
+     if(st){const ex=t.exaggeration;return {minElevation:st[0]*ex,maxElevation:st[1]*ex}}
+    }
+   }catch(e){guardFallback('tile height bounds',e)}
+   return r;
+  };
+ }
 }
 function scanDem(){
  // terrain tiles MapLibre has actually loaded (internal API, guarded); remember the frame they were first seen in
+ if(!gateOk)return;
+ if(!mlPinned){gateOk=false;guardFallback('imagery waits for terrain','version is not '+ML_PIN);return}
+ if(!map.style||!map.getSource('dem'))return; // style not loaded yet
  try{
   const tm=map.style.tileManagers.dem;
   for(const id of tm._inViewTiles.getAllIds()){const t=tm._inViewTiles.getTileById(id);if(t&&t.dem){const c=t.tileID.canonical,k=c.z+'/'+c.x+'/'+c.y;if(!demDone.has(k))demDone.set(k,frameNo)}}
   if(demDone.size>4000)demDone.delete(demDone.keys().next().value);
- }catch(e){gateOk=false}
+ }catch(e){gateOk=false;guardFallback('imagery waits for terrain',e)}
+}
+// Terrain level of detail in tilted views. MapLibre draws a terrain tile of zoom z as a 128 x 128 mesh fed by the DEM
+// tile one zoom up, so its posts are (tile width / 128) apart: 48 m at zoom 12 here, coarser than the 30 m DEM, which
+// softens ridges in the middle distance. With the camera tilted, tiles that would get posts coarser than zoom 13
+// (24 m) get one zoom more, fading in from zoom 10 to 11 so the far field and whole-park views keep their tiles. The cost
+// is mostly tile building: one MRDEM block serves every tile it covers.
+// MapLibre keeps the draped image of each terrain tile in a pool of 30 render-to-texture slots; with more tiles than
+// that in view it redraws every tile on every frame (3 to 4 times the work of a tilted view that fits). Large or wide
+// screens see more tiles, so the extra zoom is scaled down (lodB, 1 to 0) until the terrain tiles fit LOD.cap, leaving
+// a few slots for tiles that come into view while the camera turns. It is only lowered while the camera moves and
+// recomputed once it stops, so tiles are not swapped back and forth mid-flight.
+// The relief layer uses the same tile zooms as the terrain (a raster source would round half a zoom up), so each
+// relief tile reads the same MRDEM level as the terrain under it: a block costs about 1 MB whatever its level, and a
+// tilted view touches many levels, so sharing them matters more than the number of tiles.
+const LOD={pitch:30,top:13,from:10,cap:26};
+let lodB=1,lodSig='';
+function lodFit(tr){
+ const t=map.terrain;if(!t||!t.tileManager)return;
+ const ttm=t.tileManager,inner=ttm.tileManager;
+ if(tr.pitch<LOD.pitch)return; // no extra zoom below this tilt
+ const sig=[tr.zoom.toFixed(4),tr.pitch.toFixed(2),tr.bearing.toFixed(2),tr.center.lng.toFixed(6),tr.center.lat.toFixed(6),tr.width,tr.height,tr.fov.toFixed(2),Math.round(tr.elevation)].join();
+ const moving=map.isMoving();
+ if(sig+moving+lodB===lodSig)return;
+ // count the terrain tiles MapLibre would draw at a given strength, without loading anything or disturbing its tiles
+ const saved=ttm._tiles,keys=ttm._renderableTilesKeys,up=inner.update;
+ const count=()=>{ttm._tiles=Object.assign({},saved);inner.update=()=>{};try{ttm.update(tr,t)}finally{inner.update=up}return ttm._renderableTilesKeys.length};
+ try{
+  if(moving){while(lodB>0&&count()>LOD.cap)lodB=Math.max(0,lodB-0.25)}
+  else{let b=1;for(;b>0;b-=0.25){lodB=b;if(count()<=LOD.cap)break}lodB=Math.max(0,b)}
+ }finally{ttm._tiles=saved;ttm._renderableTilesKeys=keys}
+ lodSig=sig+moving+lodB;
+ window.__b3.lod={b:lodB,cap:LOD.cap};
+}
+function tuneLod(){
+ if(!mlPinned){guardFallback('terrain detail in tilted views','version is not '+ML_PIN);return}
+ try{
+  for(const id of ['dem','rel'])map.setSourceTileLodParams(9.314,3,id); // MapLibre's default tile zoom function, wrapped below
+  const base=map.getSource('dem').calculateTileZoom;
+  if(typeof base!=='function'){guardFallback('terrain detail in tilted views','calculateTileZoom not found');return}
+  const lodZoom=(rz,d2,dz,d3,fov)=>{
+   const z=base(rz,d2,dz,d3,fov);
+   if(map.getPitch()<LOD.pitch||z>=LOD.top||!lodB)return z;
+   return Math.min(z+lodB*Math.min(1,Math.max(0,z-LOD.from)),LOD.top+0.999);
+  };
+  map.getSource('dem').calculateTileZoom=lodZoom;
+  map.getSource('rel').calculateTileZoom=(...a)=>lodZoom(...a)-0.5;
+  // fit the strength to the render-to-texture pool before MapLibre picks the tiles of each frame (sources first, then terrain)
+  const st=map.style;
+  if(!st||typeof st._updateSources!=='function'||!map.terrain||!map.terrain.tileManager||typeof map.terrain.tileManager.update!=='function'||!map.terrain.tileManager.tileManager)guardFallback('terrain tiles within the render pool','style._updateSources or terrain tile manager not found');
+  else if(!st.__b3lod){
+   st.__b3lod=true;
+   const origUS=st._updateSources.bind(st);
+   st._updateSources=tr=>{
+    try{lodFit(tr)}catch(e){lodB=0;guardFallback('terrain tiles within the render pool',e)}
+    return origUS(tr);
+   };
+   // one more tile update once the camera stops, where the strength is recomputed from scratch
+   map.on('moveend',()=>{if(typeof map._update==='function')map._update()});
+  }
+ }catch(e){guardFallback('terrain detail in tilted views',e)}
 }
 function demReadyFor(z,x,y){
  if(!gateOk)return true;
- for(let d=1;d<=3;d++){const zd=Math.min(z-d,17),sh=z-zd;if(zd<0)break;const f=demDone.get(zd+'/'+(x>>sh)+'/'+(y>>sh));if(f!==undefined&&frameNo-f>=2)return true}
+ // d=0: in tilted views the terrain near the camera uses DEM tiles at the imagery tile's own zoom (see tuneLod)
+ for(let d=0;d<=3;d++){const zd=Math.min(z-d,17),sh=z-zd;if(zd<0)break;const f=demDone.get(zd+'/'+(x>>sh)+'/'+(y>>sh));if(f!==undefined&&frameNo-f>=2)return true}
  return false;
 }
 function flushGate(){
@@ -838,11 +1034,10 @@ function flushGate(){
 }
 setInterval(()=>{if(imgGate.length)flushGate()},150);
 function runJob(kind,url,ac){
- const mm=/^b3(img|dem):\/\/(\d+)\/(\d+)\/(\d+)(?:\?(.*))?$/.exec(url);
+ const mm=/^b3(img|dem|rel):\/\/(\d+)\/(\d+)\/(\d+)(?:\?(.*))?$/.exec(url);
  if(!mm)return Promise.reject(new Error('bad tile url '+url));
  const z=+mm[2],x=+mm[3],y=+mm[4],q=new URLSearchParams(mm[5]||'');
- if(DEBUG&&window.__b3.log.length<2000)window.__b3.log.push([Math.round(performance.now()),kind+(q.get('hs')?'hs':''),z,x,y,map?+map.getZoom().toFixed(4):null,map?+map.getPitch().toFixed(1):null,map?Math.round(map.transform.elevation):null,map?map.getCenter().lat.toFixed(6):null]);
- const isHs=q.get('hs')==='1';
+ if(DEBUG&&window.__b3.log.length<2000)window.__b3.log.push([Math.round(performance.now()),kind,z,x,y,map?+map.getZoom().toFixed(4):null,map?+map.getPitch().toFixed(1):null,map?Math.round(map.transform.elevation):null,map?map.getCenter().lat.toFixed(6):null]);
  return ready.then(meta=>new Promise((resolve,reject)=>{
   if(ac.signal.aborted)return reject(new DOMException('aborted','AbortError'));
   if(kind==='img'&&!meta.img)return resolve({data:new ArrayBuffer(0)});
@@ -857,8 +1052,8 @@ function runJob(kind,url,ac){
   const id=++jobSeq;
   let W=pool[0];for(const p of pool)if(p.load<W.load)W=p;
   W.load++;
-  jobs.set(id,{resolve,reject,W,kind,key:z+'/'+x+'/'+y,terrain:kind==='dem'&&!isHs});
-  W.w.postMessage({t:'job',id,kind,z,x,y,mode:{rgb:0,cir:1,ndvi:2}[q.get('m')]||0,exp:+(q.get('e')||0),hs:q.get('hs')==='1',s:q.get('s')==='1'});
+  jobs.set(id,{resolve,reject,W,kind,key:z+'/'+x+'/'+y,terrain:kind==='dem'});
+  W.w.postMessage({t:'job',id,kind,z,x,y,mode:{rgb:0,cir:1,ndvi:2}[q.get('m')]||0,exp:+(q.get('e')||0),s:q.get('s')==='1'});
   ac.signal.addEventListener('abort',()=>{const j=jobs.get(id);if(!j)return;jobs.delete(id);W.load--;W.w.postMessage({t:'cancel',id});reject(new DOMException('aborted','AbortError'));updLoad()});
   updLoad();
   }
@@ -887,31 +1082,43 @@ window.__b3pt=pointElev;
 maplibregl.setMaxParallelImageRequests(64);
 maplibregl.addProtocol('b3img',(p,ac)=>runJob('img',p.url,ac));
 maplibregl.addProtocol('b3dem',(p,ac)=>runJob('dem',p.url,ac));
+maplibregl.addProtocol('b3rel',(p,ac)=>runJob('rel',p.url,ac));
 
 /* ---------- map ---------- */
 const state={mode:'rgb',exp:0,rev:0,dsm:false};
 const imgTiles=()=>[`b3img://{z}/{x}/{y}?m=${state.mode}&e=${state.exp}&r=${state.rev}`];
-const demTiles=(hs)=>[`b3dem://{z}/{x}/{y}?r=${state.rev}${hs?'&hs=1':state.dsm?'&s=1':''}`];
+const demTiles=()=>[`b3dem://{z}/{x}/{y}?r=${state.rev}${state.dsm?'&s=1':''}`];
+const relTiles=()=>[`b3rel://{z}/{x}/{y}?r=${state.rev}`];
 const projType=qs.get('proj')==='globe'?'globe':'mercator';
 const style={
  version:8,
  projection:{type:projType},
  sources:{
   osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:16,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'},
-  dem:{type:'raster-dem',tiles:demTiles(),tileSize:256,maxzoom:17,encoding:'terrarium',attribution:'Terrain: <a href="https://open.canada.ca/data/en/dataset/18752265-bda3-498c-a4ba-9dfe68cb98da">NRCan MRDEM-30, HRDEM</a>'},
-  hs:{type:'raster-dem',tiles:demTiles(1),tileSize:256,maxzoom:9,encoding:'terrarium'},
-  img:{type:'raster',tiles:imgTiles(),tileSize:512,minzoom:5,maxzoom:18,bounds:PARK_LL,attribution:'Imagery: Banff National Park 2025 15 cm mosaic'}
+  dem:{type:'raster-dem',tiles:demTiles(),tileSize:256,maxzoom:17,encoding:'terrarium',attribution:'Terrain: <a href="https://open.canada.ca/data/en/dataset/18752265-bda3-498c-a4ba-9dfe68cb98da">NRCan MRDEM-30, HRDEM</a> (<a href="https://open.canada.ca/en/open-government-licence-canada">OGL-Canada</a>)'},
+  // relief shading for the basemap outside the park, built from the same DEM blocks as the terrain (512 px tiles drawn
+  // from 256 px shading: the 30 m DEM has no finer detail to show); stretched beyond zoom 13
+  rel:{type:'raster',tiles:relTiles(),tileSize:512,minzoom:5,maxzoom:13},
+  img:{type:'raster',tiles:imgTiles(),tileSize:512,minzoom:5,maxzoom:18,bounds:PARK_LL,attribution:'Imagery: <a href="index.html">Banff National Park 2025 15 cm mosaic</a>, public bucket s3://aerial-imagery-canada'}
  },
  layers:[
   {id:'bg',type:'background',paint:{'background-color':'#ece9dc'}},
-  {id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':0.85,'raster-fade-duration':0}},
-  {id:'hs',type:'hillshade',source:'hs',maxzoom:15.5,paint:{'hillshade-exaggeration':0.45,'hillshade-shadow-color':'#3b2a1c','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#5a4a3a','hillshade-illumination-anchor':'map'}},
+  // the basemap only shows outside the park: slightly dimmed so the relief shading reads and far ridges do not glare
+  {id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':0.85,'raster-fade-duration':0,'raster-brightness-max':0.88,'raster-saturation':-0.1}},
+  {id:'rel',type:'raster',source:'rel',paint:{'raster-fade-duration':0,'raster-resampling':'linear'}},
   {id:'img',type:'raster',source:'img',paint:{'raster-fade-duration':0,'raster-resampling':'linear'}}
  ],
- sky:{'sky-color':'#7fb4d6','sky-horizon-blend':0.55,'horizon-color':'#dbe9ee','horizon-fog-blend':0.6,'fog-color':'#d8e4e8','fog-ground-blend':0.55,'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,9,1,12,0]}
+ // haze in steeply tilted views: blue-grey and only near the horizon, so far ridges recede instead of turning white
+ sky:{'sky-color':'#6aa3cf','sky-horizon-blend':0.5,'horizon-color':'#9fb2c1','horizon-fog-blend':0.95,'fog-color':'#6a8091','fog-ground-blend':0,'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,9,1,12,0]}
 };
 /* ---------- camera helpers: distance in metres <-> zoom ---------- */
-const ctc=()=>(map&&map.transform.cameraToCenterDistance)||1.5*$('map').clientHeight;
+// Portrait screens: MapLibre's fixed 36.9 degree vertical field of view leaves only about 25 degrees across a phone held
+// upright, so tilted views show a narrow wedge of ground and no horizon. There the vertical angle is widened (at most
+// 60 degrees, as phone globes do) to keep about 38 degrees across. Distances in the URL stay camera-to-centre distances.
+const FOV0=36.87;
+function fovFor(){const el=$('map'),w=el.clientWidth,h=el.clientHeight;if(!(w>0&&h>w))return FOV0;return Math.max(FOV0,Math.min(60,2*Math.atan(Math.tan(19*Math.PI/180)*h/w)*180/Math.PI))}
+let fov=fovFor();
+const ctc=()=>(map&&map.transform.cameraToCenterDistance)||0.5/Math.tan(fov*Math.PI/360)*$('map').clientHeight;
 function zoomForDistance(dist,lat){return Math.log2(ctc()*EARTH*Math.cos(lat*Math.PI/180)/(512*dist))}
 function zoomForRes(mpp,lat){return Math.log2(EARTH*Math.cos(lat*Math.PI/180)/(512*mpp))}
 function curDistance(){const c=map.getCenter();return ctc()*EARTH*Math.cos(c.lat*Math.PI/180)/(512*2**map.getZoom())}
@@ -955,9 +1162,10 @@ async function applyHash(){
  const e=await cameraElevation(v);if(e!=null)v.elevation=e;
  map.jumpTo(v);return true;
 }
-status('Opening the 572 GB imagery file and the national elevation models…');
+status('Opening the 615 GB imagery file and the national elevation models…');
 // the header height (and so the map height, which sets the camera distance for a given zoom) depends on the web font
 try{await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,2000))])}catch(e){}
+fov=fovFor(); // the header, and so the map's height, may have changed with the web font
 const hash0=location.hash&&parseView(location.hash)?location.hash:'#V1';
 const v0=parseView(hash0);
 const e0=await cameraElevation(v0);
@@ -970,20 +1178,24 @@ map=new maplibregl.Map({
  pixelRatio:Math.min(window.devicePixelRatio||1,2),
  cancelPendingTileRequestsWhileZooming:true
 });
-Object.assign(window.__b3,{map,stats:()=>({hub:stats,jobs:jobs.size,done:{...done},fail:failCount,lastFail}),pending:()=>jobs.size});
+if(Math.abs(fov-map.getVerticalFieldOfView())>0.01)map.setVerticalFieldOfView(fov);
+Object.assign(window.__b3,{map,stats:()=>({hub:stats,jobs:jobs.size,done:{...done},fail:failed.size,lastFail}),pending:()=>jobs.size});
 map.addControl(new maplibregl.NavigationControl({visualizePitch:false,showZoom:true,showCompass:true}),'top-right');
 const attrib=new maplibregl.AttributionControl({compact:true});
-map.addControl(attrib,small?'top-left':'bottom-right');
+map.addControl(attrib,compactUI?'top-left':'bottom-right');
 // on phones start with the attribution folded into its (i) button so it does not cover the map
-if(small){const fold=()=>attrib._container&&attrib._container.classList.remove('maplibregl-compact-show');map.once('idle',fold);setTimeout(fold,2500)}
-if(!small)map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
+if(compactUI){const fold=()=>attrib._container&&attrib._container.classList.remove('maplibregl-compact-show');map.once('idle',fold);setTimeout(fold,2500)}
+if(!compactUI)map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
 map.on('webglcontextlost',()=>status('The graphics context was lost (the device may be low on memory).<br><button class="btn" onclick="location.reload()">Reload</button>'));
 
 window.addEventListener('hashchange',()=>{if(location.hash!==lastHash){userMoved=true;applyHash()}});
 // until the user moves the camera, keep honouring the distance asked for in the URL if the map is resized
 let userMoved=false;
 map.on('movestart',e=>{if(e.originalEvent)userMoved=true});
-map.on('resize',()=>{if(!userMoved){const v=parseView(hash0);if(v){v.elevation=map.transform.elevation;map.jumpTo(v)}}});
+map.on('resize',()=>{
+ const f=fovFor();if(Math.abs(f-fov)>0.01){fov=f;map.setVerticalFieldOfView(f)}
+ if(!userMoved){const v=parseView(hash0);if(v){v.elevation=map.transform.elevation;map.jumpTo(v)}}
+});
 map.on('moveend',writeHash);
 const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
 for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>{
@@ -992,7 +1204,25 @@ for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click'
 });
 
 /* ---------- controls ---------- */
-function refreshImagery(){map.getSource('img')?.setTiles(imgTiles())}
+// setTiles makes MapLibre reload every tile in view as 'expired', failed ones included, and 5.24.1 then draws a failed
+// raster tile as if it had data (an uncaught error each frame and a blank map until the reload lands). So failed tiles
+// are dropped first; MapLibre then requests them afresh as new tiles, with their parents shown meanwhile.
+function dropFailedTiles(id){
+ if(!mlPinned){guardFallback('drop failed tiles before a reload','version is not '+ML_PIN);return}
+ try{
+  const tm=map.style&&map.style.tileManagers&&map.style.tileManagers[id];
+  if(!tm||!tm._inViewTiles||typeof tm._removeTile!=='function'){guardFallback('drop failed tiles before a reload','tileManagers.'+id+'._removeTile not found');return}
+  for(const k of tm._inViewTiles.getAllIds()){const t=tm._inViewTiles.getTileById(k);if(t&&t.state==='errored')tm._removeTile(k)}
+ }catch(e){guardFallback('drop failed tiles before a reload',e)}
+}
+function setSrcTiles(id,tiles){
+ const src=map.getSource(id);if(!src)return;
+ dropFailedTiles(id);
+ for(const k of [...failed.keys()])if(k.startsWith(id+' '))failed.delete(k);
+ showFail();
+ src.setTiles(tiles);
+}
+function refreshImagery(){setSrcTiles('img',imgTiles())}
 for(const btn of document.querySelectorAll('[data-mode]'))btn.addEventListener('click',()=>{
  state.mode=btn.dataset.mode;
  for(const o of document.querySelectorAll('[data-mode]'))o.setAttribute('aria-pressed',o===btn);
@@ -1012,93 +1242,160 @@ $('dsm').addEventListener('change',async e=>{
    if(!r.meta.mrS){warn('The surface model could not be opened ('+esc(r.errors.mrS||'')+').');e.target.checked=false;return}
   }
   state.dsm=on;demStats.clear();demDone.clear();ptCache.length=0;lidTiles.clear();
-  map.getSource('dem').setTiles(demTiles());
+  setSrcTiles('dem',demTiles());
  }finally{e.target.disabled=false}
 });
 $('gear').addEventListener('click',()=>{const o=$('hdr').classList.toggle('open');$('gear').setAttribute('aria-expanded',o)});
+// the settings panel covers the top of the map on phones: touching the map folds it away
+for(const ev of ['touchstart','mousedown'])map.getCanvas().addEventListener(ev,()=>{if($('hdr').classList.contains('open')){$('hdr').classList.remove('open');$('gear').setAttribute('aria-expanded',false)}},{passive:true});
 
 /* ---------- readout ---------- */
-const fmtM=v=>Math.round(v).toLocaleString('en-CA')+' m';
+// whole metres for the rendered surface, 0.1 m once the value comes straight from the source DEM
+const fmtM=(v,precise)=>v.toLocaleString('en-CA',{minimumFractionDigits:precise?1:0,maximumFractionDigits:precise?1:0})+' m';
+// lidar blend weight of the terrain tiles at a point (0 to 1), or null if no terrain tile with that information is loaded.
+// The weight depends on the distance to the lidar edge in metres, not on the zoom, so the finest tile is used, sampled
+// bilinearly like the heights (pixel k sits at k/256 of the tile).
 function lidarAt(ll){
  for(let z=17;z>=8;z--){
   const n=2**z,xf=(ll.lng+180)/360*n,s=Math.sin(ll.lat*Math.PI/180),yf=(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n;
   const k=z+'/'+Math.floor(xf)+'/'+Math.floor(yf);
   const a=lidTiles.get(k);
-  if(a)return a[Math.min(15,Math.floor((yf%1)*16))*16+Math.min(15,Math.floor((xf%1)*16))]/255;
+  if(a){
+   const N=Math.round(Math.sqrt(a.length)),u=(xf%1)*N,v=(yf%1)*N,x0=Math.min(N-1,Math.floor(u)),y0=Math.min(N-1,Math.floor(v)),x1=Math.min(N-1,x0+1),y1=Math.min(N-1,y0+1),fx=u-x0,fy=v-y0;
+   return ((a[y0*N+x0]*(1-fx)+a[y0*N+x1]*fx)*(1-fy)+(a[y1*N+x0]*(1-fx)+a[y1*N+x1]*fx)*fy)/255;
+  }
  }
- return 0;
+ return null;
 }
 // The readout first shows the height of the rendered surface (marked ≈ while that surface is a coarse level of
-// detail), then refines it from the full-resolution DEMs: under the pointer only from blocks already in memory,
-// at the screen centre (touch screens, or after the camera stops) the needed block is fetched.
-let readSeq=0,preciseT=0;
+// detail), then refines it from the full-resolution DEMs. Blocks already in memory are used at once; a missing block
+// is fetched once the point has stayed put: the pointer resting for 400 ms, the screen centre 400 ms after the camera
+// stops (and again when the map goes idle). A refinement is kept for its exact spot, so redrawing the readout for
+// the same spot (every idle, every resize) shows the precise value straight away and never cancels a fetch under way.
+const REST=400,precise=new Map();
+let cur=null,cacheT=0,fetchT=0,fetchKey='';
 const srcLabel=(lid,blend)=>(lid?'1 m lidar':blend?'lidar blend':'30 m')+(state.dsm?' surface':' DEM');
-function readout(ll,where,allowFetch){
+const spotKey=ll=>ll.lat.toFixed(6)+','+ll.lng.toFixed(6)+(state.dsm?',s':'');
+// The source values (MRDEM and, where it has data, HRDEM) are kept per spot; the lidar weight is applied each time
+// they are shown, because the terrain tiles that carry it may load after the values do. Inside the feather band the
+// weight matches the terrain tiles; with no tile information yet, lidar wins wherever HRDEM has data.
+function showPrecise(raw,ll){
+ const lw=lidarAt(ll),{hr,mr}=raw,w=lw==null||lw>0.98?1:lw;
+ const v=hr!=null&&mr!=null?mr+w*(hr-mr):hr!=null?hr:mr;
+ $('elev').textContent=fmtM(v,true);$('esrc').textContent=srcLabel(hr!=null&&w>0.5,hr!=null&&w>0.02);
+ Object.assign(window.__b3.last,{elev:v,precise:true});
+}
+function refine(ll,key,fetch){
+ return pointElev(ll.lng,ll.lat,0.75,true,!fetch).then(r=>{
+  if(!r||r.miss)return;
+  const raw={hr:r.hr!=null&&isFinite(r.hr)?r.hr:null,mr:isFinite(r.mr)?r.mr:null};
+  if(raw.hr==null&&raw.mr==null)return;
+  precise.set(key,raw);if(precise.size>256)precise.delete(precise.keys().next().value);
+  if(cur&&cur.key===key)showPrecise(raw,cur.ll);
+ }).catch(()=>{}).finally(()=>{if(fetch&&fetchKey===key)fetchKey=''});
+}
+// fetchAfter: false = only blocks in memory; a number = fetch the blocks once the spot has been still that many ms
+function readout(ll,where,fetchAfter){
  $('rlab').textContent=where;
  const ex=map.getTerrain()?.exaggeration||1;
  const e=map.queryTerrainElevation(ll);
  const inPark=ll.lng>=PARK_LL[0]&&ll.lng<=PARK_LL[2]&&ll.lat>=PARK_LL[1]&&ll.lat<=PARK_LL[3];
+ const key=spotKey(ll);
+ $('xy').textContent=`${ll.lat.toFixed(5)}°, ${ll.lng.toFixed(5)}°`;
+ window.__b3.last={lat:ll.lat,lon:ll.lng,elev:e==null?null:e/ex,inPark,precise:false,rendered:e==null?null:e/ex};
+ const same=cur&&cur.key===key;
+ cur={key,ll};
+ const p=precise.get(key);
+ // a fetch already under way (or scheduled) for this very spot stays: only a new spot cancels it
+ if(!same||p){clearTimeout(fetchT);if(fetchKey!==key)fetchKey=''}
+ if(p){showPrecise(p,ll);return}
  const lod=demPx(ll.lat,map.getZoom())>12;
  $('elev').textContent=e==null?'–':(lod?'≈':'')+fmtM(e/ex);
- const lw=lidarAt(ll);
+ const lw=lidarAt(ll)||0;
  $('esrc').textContent=e==null?'':srcLabel(lw>0.5,lw>0.02);
- $('xy').textContent=`${ll.lat.toFixed(5)}°, ${ll.lng.toFixed(5)}°`;
- window.__b3.last={lat:ll.lat,lon:ll.lng,elev:e==null?null:e/ex,inPark,precise:false};
- const my=++readSeq;clearTimeout(preciseT);
- preciseT=setTimeout(()=>{
-  pointElev(ll.lng,ll.lat,0.75,true,!allowFetch).then(r=>{
-   if(my!==readSeq||!r||r.miss)return;
-   const hr=r.hr!=null&&isFinite(r.hr)?r.hr:null,mr=isFinite(r.mr)?r.mr:null;
-   // inside the lidar feather band use the same blend weight as the terrain tiles
-   const v=hr!=null&&mr!=null?mr+(lw>0.98?1:lw)*(hr-mr):hr!=null?hr:mr;
-   if(v==null)return;
-   $('elev').textContent=fmtM(v);$('esrc').textContent=srcLabel(hr!=null&&lw>0.5,hr!=null&&lw>0.02);
-   Object.assign(window.__b3.last,{elev:v,precise:true,rendered:e==null?null:e/ex});
-  }).catch(()=>{});
- },allowFetch?250:120);
+ clearTimeout(cacheT);
+ cacheT=setTimeout(()=>refine(ll,key,false),120);
+ if(fetchAfter!=null&&fetchAfter!==false&&fetchKey!==key){
+  clearTimeout(fetchT);fetchKey=key;
+  fetchT=setTimeout(()=>refine(ll,key,true),fetchAfter);
+ }
 }
+// the point under the pointer is kept in screen pixels, so it is re-read if the map moves beneath a resting pointer
 let ptr=null;
+const ptrLL=()=>{try{return map.unproject([ptr.x,ptr.y])}catch(e){return null}};
+const atCentre=fetchAfter=>readout(map.getCenter(),'At the screen centre',fetchAfter);
+const atPointer=fetchAfter=>{const ll=ptrLL();if(ll)readout(ll,'Under the pointer',fetchAfter);else atCentre(fetchAfter)};
 if(!coarse){
- map.on('mousemove',e=>{ptr=e;readout(e.lngLat,'Under the pointer')});
- map.getCanvas().addEventListener('mouseleave',()=>{ptr=null;readout(map.getCenter(),'At the screen centre')});
+ map.on('mousemove',e=>{ptr={x:e.point.x,y:e.point.y};readout(e.lngLat,'Under the pointer',REST)});
+ map.getCanvas().addEventListener('mouseleave',()=>{ptr=null;atCentre(map.isMoving()?false:REST)});
 }else $('cross').hidden=false;
 function updCam(){
  const r=curRes();
  $('res').textContent=(r<1?Math.round(r*100)+' cm':r<1000?r.toFixed(r<10?1:0)+' m':(r/1000).toFixed(1)+' km')+' per pixel at centre,';
  const d=curDistance();
  $('cam').textContent=`${d<1000?Math.round(d)+' m':(d/1000).toFixed(d<10000?1:0)+' km'} away, ${Math.round(map.getPitch())}° tilt`;
- if(!ptr)readout(map.getCenter(),'At the screen centre');
+ if(!ptr)atCentre(false);
 }
 let camRaf=0;
 map.on('move',()=>{if(!camRaf)camRaf=requestAnimationFrame(()=>{camRaf=0;updCam()})});
-map.on('idle',()=>{updCam();if(ptr)readout(ptr.lngLat,'Under the pointer');else readout(map.getCenter(),'At the screen centre',true)});
+map.on('moveend',()=>{if(ptr)atPointer(REST);else atCentre(REST)});
+map.on('idle',()=>{updCam();if(ptr)atPointer(REST);else atCentre(250)});
 
 /* ---------- loading and errors ---------- */
 function updLoad(){
  let img=imgGate.length,dem=0;for(const j of jobs.values())if(j.kind==='img')img++;else if(j.kind==='dem')dem++;
  const n=img+dem;peak=n?Math.max(peak,n):0;
+ // our tile queue has just drained: refine the centre readout even if MapLibre never reports 'idle'
+ // (map is set just before the rest of this script runs without a break, so the readout helpers exist by then)
+ if(!n&&lastN&&map&&!map.isMoving()&&!ptr)atCentre(REST);
+ lastN=n;
  const mb=Object.values(stats.bytes||{}).reduce((a,b)=>a+b,0)/1048576;
- $('load').textContent=fatal?'Stopped':n?`Streaming ${img} imagery and ${dem} terrain tiles…`:(done.img+done.dem?`All visible tiles loaded. ${mb.toFixed(1)} MB streamed so far`:'Connecting…');
+ $('load').textContent=fatal?'Stopped':n?`Streaming ${img} imagery and ${dem} terrain tiles…`:(done.img+done.dem?(failed.size?`Finished, ${failed.size} tile${failed.size>1?'s':''} missing.`:'All visible tiles loaded.')+` ${mb.toFixed(1)} MB streamed so far`:'Connecting…');
  $('lb').style.width=n?Math.round(100*(1-n/Math.max(peak,1)))+'%':(done.img+done.dem?'100%':'0');
 }
 function warn(html){const w=$('warn');w.hidden=false;w.innerHTML=html}
+// A failed tile stops counting once MapLibre no longer has it in view as failed (the camera moved on, or it loaded).
+// Only called once MapLibre has marked its failures (its error events, idle): right after a job fails the tile is
+// still 'loading' on MapLibre's side.
+function pruneFailed(){
+ if(!failed.size||!mlPinned||!map||!map.style||!map.style.tileManagers)return;
+ try{
+  const live=new Set();
+  for(const id of ['img','dem','rel']){
+   const tm=map.style.tileManagers[id];if(!tm||!tm._inViewTiles)return;
+   for(const k of tm._inViewTiles.getAllIds()){const t=tm._inViewTiles.getTileById(k);if(t&&t.state==='errored'){const c=t.tileID.canonical;live.add(id+' '+c.z+'/'+c.x+'/'+c.y)}}
+  }
+  for(const k of [...failed.keys()])if(!live.has(k))failed.delete(k);
+ }catch(e){guardFallback('count failed tiles in view',e)}
+}
 function showFail(){
- warn(`${failCount} tile${failCount>1?'s':''} failed to load (${esc(lastFail)}). <button id="rt">Retry</button>`+(osmFail?'<br>Basemap tiles unavailable (offline?). Park imagery is unaffected.':''));
- $('rt').onclick=()=>{failCount=0;$('warn').hidden=true;state.rev++;refreshImagery();map.getSource('dem').setTiles(demTiles());map.getSource('hs').setTiles(demTiles(1))};
+ const n=failed.size;
+ // nothing missing any more: only the basemap note stays, for as long as the basemap is unavailable (other warnings are left alone)
+ if(!n){if(failShown){failShown=false;if(osmFail)warn('Basemap tiles unavailable (offline?). Park imagery and terrain are unaffected.');else $('warn').hidden=true}updLoad();return}
+ failShown=true;
+ warn(`${n} tile${n>1?'s':''} failed to load (${esc(lastFail)}). <button id="rt">Retry</button>`+(osmFail?'<br>Basemap tiles unavailable (offline?).':''));
+ $('rt').onclick=()=>{failed.clear();state.rev++;refreshImagery();setSrcTiles('dem',demTiles());setSrcTiles('rel',relTiles())};
 }
 map.on('error',e=>{
  const sid=e.sourceId||(e.source&&e.source.id);
  if(e.error&&e.error.name==='AbortError')return;
+ // MapLibre does not redraw after a tile fails, so if the last tile of a view fails (an offline basemap) the map
+ // would never fire 'idle'; one more frame lets it settle
+ if(sid)map.triggerRepaint();
  if(sid==='osm'){osmFail++;if(osmFail===1)warn('Basemap tiles unavailable (offline?). Park imagery and terrain are unaffected.');return}
- if(sid==='img'||sid==='dem'||sid==='hs')return;
+ if(sid==='img'||sid==='dem'||sid==='rel'){
+  // MapLibre has now marked this tile as failed: count it (again, in case a prune ran before it was marked)
+  const c=e.tile&&e.tile.tileID&&e.tile.tileID.canonical;if(c)failed.set(sid+' '+c.z+'/'+c.x+'/'+c.y,(e.error&&e.error.message)||lastFail);
+  pruneFailed();showFail();return}
  console.warn('map error',e.error&&e.error.message);
 });
+map.on('idle',()=>{if(failed.size){pruneFailed();showFail()}});
 map.on('render',()=>{frameNo++;scanDem();if(imgGate.length)flushGate()});
 map.on('terrain',()=>patchTerrain());
 // Terrain is switched on here rather than in the style: setting it resets the centre elevation to 0 until DEM tiles
 // arrive, which would put the camera underground and make MapLibre request tiles for a far too large footprint,
 // so the elevation queried before the map was created is restored straight away.
-map.once('style.load',()=>{map.setTerrain({source:'dem',exaggeration:1});patchTerrain();
+map.once('style.load',()=>{map.setTerrain({source:'dem',exaggeration:1});patchTerrain();tuneLod();
  // ?debug=relief draws the terrain model itself as shaded relief over the imagery (for checking seams and detail)
  if(qs.get('debug')==='relief'){map.addSource('dbg',{type:'raster-dem',tiles:demTiles(),tileSize:256,maxzoom:17,encoding:'terrarium'});map.addLayer({id:'dbgrelief',type:'hillshade',source:'dbg',paint:{'hillshade-exaggeration':0.9,'hillshade-illumination-anchor':'map'}})}
  if(e0!=null)map.jumpTo({elevation:e0});

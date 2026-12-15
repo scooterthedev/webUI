@@ -24,7 +24,23 @@ h1 small{display:block;font-size:13px;font-weight:400;color:var(--soft);margin-t
 label{font-size:14px;display:flex;align-items:center;gap:8px}
 input[type=range]{width:110px;accent-color:var(--mag)}
 input[type=checkbox]{width:20px;height:20px;accent-color:var(--mag)}
-button:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.lnk{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 14px;border:1px solid var(--ink);border-radius:8px;color:var(--ink);font:600 14px Overpass,sans-serif;text-decoration:none;background:var(--land);cursor:pointer}
+.lnk:hover{background:var(--line)}
+.lnk[hidden]{display:none}
+/* touch screens: every control at least 44 x 44 CSS px */
+@media(pointer:coarse){
+ label{min-height:44px}
+ input[type=range]{height:44px}
+ input[type=checkbox]{appearance:none;-webkit-appearance:none;width:44px;height:44px;margin:0 -12px;flex:none;cursor:pointer;border-radius:4px;
+  background:linear-gradient(var(--land),var(--land)) center/16px 16px no-repeat,linear-gradient(var(--ink),var(--ink)) center/20px 20px no-repeat}
+ input[type=checkbox]:checked{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/16px 16px no-repeat,linear-gradient(var(--mag),var(--mag)) center/20px 20px no-repeat}
+ input[type=checkbox]:focus-visible{outline-offset:-10px}
+ #map .ol-control button{width:44px;height:44px;font-size:22px}
+ #map .ol-attribution ul{font-size:12px;line-height:44px}
+ /* attribution (i) at the top right, below the reset-north button, clear of the legend at the bottom */
+ #map .ol-attribution{top:60px;bottom:auto}
+}
 #map{position:relative;background:var(--sea)}
 #map .ol-zoom{top:12px;left:12px}
 .legend{position:absolute;z-index:5;right:12px;bottom:28px;background:var(--land);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;max-width:min(320px,calc(100% - 24px));box-shadow:0 2px 10px rgb(0 0 0/.15)}
@@ -42,6 +58,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-of
 #status{position:absolute;z-index:6;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--land);border:1px solid var(--line);border-radius:10px;padding:14px 18px;max-width:min(460px,90%);text-align:center}
 #status[hidden]{display:none}
 .btn{background:var(--ink);color:var(--land);border:0;border-radius:6px;font:600 14px Overpass,sans-serif;padding:8px 12px;min-height:44px;cursor:pointer;margin-top:8px}
+/* sideways phone: shorter header and legend so the map keeps most of the screen */
+@media(max-height:500px){header{padding:6px 12px;gap:6px 16px}h1{font-size:20px;flex:0 1 auto}h1 small{display:none}.legend{bottom:8px;padding:8px 12px;max-width:min(400px,calc(100% - 80px))}.legend>.s:first-child,#xy,#dl,.go>.s{display:none}.legend b{font-size:18px}.bar{margin:4px 0}}
 </style>
 </head>
 <body>
@@ -50,6 +68,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-of
 <div class="seg" role="group" aria-label="Band combination">
 <button data-mode="rgb" aria-pressed="true">True colour</button><button data-mode="cir" aria-pressed="false">Infrared</button><button data-mode="ndvi" aria-pressed="false">NDVI</button>
 </div>
+<a class="lnk" id="to3d" href="viewer3d.html" title="Open the 3D viewer at this spot, tilted">3D</a>
 <label>Brightness <input type="range" id="exp" min="-0.6" max="0.6" step="0.05" value="0"></label>
 <label><input type="checkbox" id="osm" checked> Basemap</label>
 </header>
@@ -73,7 +92,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-of
 const DEF='https://aerial-imagery-canada.s3.ca-central-1.amazonaws.com/national-parks/banff-national-park/Banff-national-park-2025-15cm-RGBN-mosaic.tif';
 let URL0=DEF;try{const q=new URLSearchParams(location.search).get('url');if(q)URL0=q}catch(e){}
 const $=id=>document.getElementById(id);
-if(URL0!==DEF){$('ttl').firstChild.textContent=decodeURIComponent(URL0.split('/').pop())+' ';$('go').hidden=true}
+// the 3D viewer is built for the Banff mosaic only, so it is offered only for that file
+if(URL0!==DEF){$('ttl').firstChild.textContent=decodeURIComponent(URL0.split('/').pop())+' ';$('go').hidden=true;$('to3d').hidden=true}
 const status=t=>{const s=$('status');if(t==null){s.hidden=true}else{s.hidden=false;s.innerHTML=t}};
 
 proj4.defs('EPSG:26911','+proj=utm +zone=11 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs');
@@ -122,7 +142,10 @@ src.getView().then(v=>{
  window.addEventListener('hashchange',fromHash);
  map.on('moveend',()=>{
   const [lon,lat]=ol.proj.toLonLat(view.getCenter(),view.getProjection());
-  history.replaceState(null,'',`#${lat.toFixed(5)},${lon.toFixed(5)},${Math.round(view.getResolution()*100)}`);
+  const h=`#${lat.toFixed(5)},${lon.toFixed(5)},${Math.max(1,Math.round(view.getResolution()*100))}`;
+  history.replaceState(null,'',h);
+  // the 3D viewer reads this same #lat,lon,cmPerPixel form and opens the spot tilted
+  $('to3d').href='viewer3d.html'+h;
  });
  for(const g of document.querySelectorAll('[data-go]'))g.addEventListener('click',()=>{
   const [lat,lon]=g.dataset.go.split(',').map(Number);

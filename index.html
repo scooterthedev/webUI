@@ -152,7 +152,7 @@ async function preview(){
  if(show)h+=`<div class="map"><img id="pimg" alt="${esc(base(show.k))}" src="${esc(url(show.k))}" data-local="${esc(LOCAL[show.k]||'')}"></div>`;
  if(f){
   h+=`<dl><dt>Size</dt><dd><span class="big">${esc(fmt(f.s))}</span><br><span class="note">${esc(f.s.toLocaleString())} bytes</span></dd><dt>Modified</dt><dd>${esc(day(f.m))}</dd><dt>Key</dt><dd><code>${esc(f.k)}</code></dd></dl>`;
-  h+=`<div class="row"><a class="btn" href="${esc(url(f.k))}" target="_blank" rel="noopener">Open file</a>${live&&/\.tiff?$/i.test(f.k)?`<a class="btn alt" href="viewer.html?url=${encodeURIComponent(url(f.k))}">Stream in viewer</a>`:''}</div>`;
+  h+=`<div class="row"><a class="btn" href="${esc(url(f.k))}" target="_blank" rel="noopener">Open file</a>${live&&/\.tiff?$/i.test(f.k)?`<a class="btn alt" href="viewer.html?url=${encodeURIComponent(url(f.k))}">Stream in viewer</a>`:''}${live&&f.k===P+F+'mosaic.tif'?'<a class="btn alt" href="viewer3d.html">View in 3D</a>':''}</div>`;
  }else if(!files.length){
   h+=`<p class="note">${dirs.length} folder${dirs.length===1?'':'s'} here. Pick one to see its imagery.</p>`;
  }else{
