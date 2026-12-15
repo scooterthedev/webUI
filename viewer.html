@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banff mosaic viewer</title>
+<meta name="claude:search" content="A full-screen map viewer that streams a huge cloud-optimised GeoTIFF straight from a public S3 bucket, only fetching the tiles on screen. Pan and zoom down to 15 cm pixels, switch between true colour, false-colour infrared and NDVI, and read coordinates. Similar to a slippy map or COG viewer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/ol@10.11.0/ol.css">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123341);--land:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6eef0);--soft:light-dark(#4d5f68,#9fb4bc);--brown:light-dark(#a8551b,#e0965f);--mag:light-dark(#d6127e,#ff5cb0);--line:light-dark(#d9d6c4,#24434f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{background:var(--sea);border-bottom:2px solid var(--brown);padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px 20px;align-items:center}
+h1{font-size:clamp(20px,3vw,28px);font-weight:800;line-height:1.05;margin:0;flex:1 1 260px}
+h1 small{display:block;font-size:13px;font-weight:400;color:var(--soft);margin-top:4px}
+.seg{display:flex;border:1px solid var(--ink);border-radius:8px;overflow:hidden}
+.seg button{background:var(--land);color:var(--ink);border:0;font:600 14px Overpass,sans-serif;padding:8px 12px;min-height:44px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--land)}
+label{font-size:14px;display:flex;align-items:center;gap:8px}
+input[type=range]{width:110px;accent-color:var(--mag)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--mag)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+#map{position:relative;background:var(--sea)}
+#map .ol-zoom{top:12px;left:12px}
+.legend{position:absolute;z-index:5;right:12px;bottom:28px;background:var(--land);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14px;max-width:min(320px,calc(100% - 24px));box-shadow:0 2px 10px rgb(0 0 0/.15)}
+.legend b{font-size:22px;font-weight:800;color:var(--mag)}
+.legend .s{color:var(--soft);font-size:13px}
+.bar{height:6px;border-radius:3px;background:var(--line);margin:6px 0 8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--brown);width:0}
+.go{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.go button{background:none;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:600 13px Overpass,sans-serif;padding:6px 10px;min-height:44px;cursor:pointer}
+.go button:hover{background:var(--sea)}
+.go[hidden]{display:none}
+.ramp{height:10px;border-radius:3px;background:linear-gradient(90deg,#8b5a2b,#f5f0d0 30%,#9ccf6e 60%,#1f7a2e);margin:6px 0 2px}
+.rl{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
+#status{position:absolute;z-index:6;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--land);border:1px solid var(--line);border-radius:10px;padding:14px 18px;max-width:min(460px,90%);text-align:center}
+#status[hidden]{display:none}
+.btn{background:var(--ink);color:var(--land);border:0;border-radius:6px;font:600 14px Overpass,sans-serif;padding:8px 12px;min-height:44px;cursor:pointer;margin-top:8px}
+</style>
+</head>
+<body>
+<header>
+<h1 id="ttl">Banff National Park, 2025 <small>15 cm RGB + near-infrared mosaic, streamed from S3 tile by tile</small></h1>
+<div class="seg" role="group" aria-label="Band combination">
+<button data-mode="rgb" aria-pressed="true">True colour</button><button data-mode="cir" aria-pressed="false">Infrared</button><button data-mode="ndvi" aria-pressed="false">NDVI</button>
+</div>
+<label>Brightness <input type="range" id="exp" min="-0.6" max="0.6" step="0.05" value="0"></label>
+<label><input type="checkbox" id="osm" checked> Basemap</label>
+</header>
+<div id="map">
+<div id="status">Reading file header…</div>
+<div class="legend" id="legend">
+<div class="s">Detail on screen</div>
+<div><b id="res">–</b> <span id="lvl" class="s"></span></div>
+<div class="bar"><i id="zb"></i></div>
+<div id="ndvil" hidden><div class="ramp"></div><div class="rl"><span>bare, water</span><span>dense vegetation</span></div></div>
+<div class="s" id="xy">Move over the map for coordinates</div>
+<div class="s" id="dl"></div>
+<div class="go" id="go"><span class="s">Jump to full res:</span> <button data-go="51.1784,-115.5708">Banff town</button><button data-go="51.4166,-116.2181">Lake Louise</button><button data-go="51.3217,-116.1860">Moraine Lake</button></div>
+</div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.22.0/proj4.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/geotiff@3.1.0-beta.0/dist-browser/geotiff.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/ol@10.11.0/dist/ol.js"></script>
+<script>
+{
+const DEF='https://aerial-imagery-canada.s3.ca-central-1.amazonaws.com/national-parks/banff-national-park/Banff-national-park-2025-15cm-RGBN-mosaic.tif';
+let URL0=DEF;try{const q=new URLSearchParams(location.search).get('url');if(q)URL0=q}catch(e){}
+const $=id=>document.getElementById(id);
+if(URL0!==DEF){$('ttl').firstChild.textContent=decodeURIComponent(URL0.split('/').pop())+' ';$('go').hidden=true}
+const status=t=>{const s=$('status');if(t==null){s.hidden=true}else{s.hidden=false;s.innerHTML=t}};
+
+proj4.defs('EPSG:26911','+proj=utm +zone=11 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs +type=crs');
+ol.proj.proj4.register(proj4);
+
+// One request per tile block; S3 does not expose Content-Range, so no multi-range requests
+const src=new ol.source.GeoTIFF({
+ sources:[{url:URL0}],
+ normalize:false,
+ interpolate:true,
+ sourceOptions:{maxRanges:0,blockSize:65536,cacheSize:400}
+});
+
+const b=n=>['/',['band',n],255];
+const ex=['^',2,['var','exp']];
+const A=['/',['band',5],255];
+const MODES={
+ rgb:['array',['*',b(1),ex],['*',b(2),ex],['*',b(3),ex],A],
+ cir:['array',['*',b(4),ex],['*',b(1),ex],['*',b(2),ex],A],
+ ndvi:['interpolate',['linear'],['/',['-',['band',4],['band',1]],['+',['+',['band',4],['band',1]],0.0001]],
+  -0.2,[139,90,43,1],0,[245,240,208,1],0.25,[156,207,110,1],0.6,[31,122,46,1]]
+};
+let mode='rgb';
+const styleFor=m=>({variables:{exp:0},color:m==='ndvi'?['case',['>',A,0],MODES.ndvi,[0,0,0,0]]:MODES[m]});
+const layer=new ol.layer.WebGLTile({source:src,style:styleFor(mode)});
+const osm=new ol.layer.Tile({source:new ol.source.OSM(),opacity:.85});
+
+let tiles=0;
+src.on('tileloadend',()=>{tiles++;$('dl').textContent=`${tiles.toLocaleString()} tiles streamed so far`});
+src.on('tileloaderror',()=>{status('Some tiles failed to load. <br><button class="btn" id="rt">Retry</button>');$('rt').onclick=()=>{status(null);src.refresh()}});
+src.on('change',()=>{if(src.getState()==='error'){const e=src.getError?.();status('Could not open the file.<br><span class="s">'+String(e?.message||e||'').replace(/[&<>]/g,'')+'</span><br><span class="s">Open this page in a normal browser, not inside a sandboxed viewer.</span>')}});
+
+const map=new ol.Map({target:'map',layers:[osm,layer],controls:ol.control.defaults.defaults({attributionOptions:{collapsible:true}}).extend([new ol.control.ScaleLine({units:'metric'})])});
+
+src.getView().then(v=>{
+ const proj=v.projection||'EPSG:26911';
+ const res=v.resolutions||[];
+ const view=new ol.View({projection:proj,center:v.center,resolutions:[...res,...[2,4,8].map(d=>res[res.length-1]/d)],extent:v.extent,constrainOnlyCenter:true,showFullExtent:true});
+ map.setView(view);
+ const fromHash=()=>{
+  const m=location.hash.slice(1).split(',').map(Number);
+  if(m.length!==3||m.some(isNaN))return false;
+  view.setCenter(ol.proj.fromLonLat([m[1],m[0]],view.getProjection()));view.setResolution(m[2]/100);return true;
+ };
+ if(!fromHash())view.fit(v.extent,{padding:[20,20,20,20]});
+ window.addEventListener('hashchange',fromHash);
+ map.on('moveend',()=>{
+  const [lon,lat]=ol.proj.toLonLat(view.getCenter(),view.getProjection());
+  history.replaceState(null,'',`#${lat.toFixed(5)},${lon.toFixed(5)},${Math.round(view.getResolution()*100)}`);
+ });
+ for(const g of document.querySelectorAll('[data-go]'))g.addEventListener('click',()=>{
+  const [lat,lon]=g.dataset.go.split(',').map(Number);
+  view.animate({center:ol.proj.fromLonLat([lon,lat],view.getProjection()),resolution:full,duration:900});
+ });
+ status(null);
+ const full=res[res.length-1],coarse=res[0];
+ const upd=()=>{
+  const r=view.getResolution();if(!r)return;
+  $('res').textContent=r<1?`${Math.round(r*100)} cm`:r<1000?`${r.toFixed(r<10?1:0)} m`:`${(r/1000).toFixed(1)} km`;
+  $('lvl').textContent=r<full*0.99?'per pixel, zoomed past full res':r<=full*1.01?'per pixel, full resolution':'per pixel';
+  const t=Math.min(1,Math.max(0,Math.log(coarse/r)/Math.log(coarse/full)));
+  $('zb').style.width=(t*100)+'%';
+ };
+ view.on('change:resolution',upd);upd();
+ map.on('pointermove',e=>{
+  const [lon,lat]=ol.proj.toLonLat(e.coordinate,view.getProjection());
+  $('xy').textContent=`${lat.toFixed(5)}°, ${lon.toFixed(5)}°`;
+ });
+}).catch(e=>status('Could not open the file.<br><span class="s">'+String(e?.message||e).replace(/[&<>]/g,'')+'</span>'));
+
+for(const btn of document.querySelectorAll('[data-mode]'))btn.addEventListener('click',()=>{
+ mode=btn.dataset.mode;
+ for(const o of document.querySelectorAll('[data-mode]'))o.setAttribute('aria-pressed',o===btn);
+ layer.setStyle(styleFor(mode));layer.updateStyleVariables({exp:+$('exp').value});
+ $('ndvil').hidden=mode!=='ndvi';
+});
+$('exp').addEventListener('input',e=>layer.updateStyleVariables({exp:+e.target.value}));
+$('osm').addEventListener('change',e=>osm.setVisible(e.target.checked));
+}
+</script>
+</body>
+</html>

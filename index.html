@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aerial imagery Canada browser</title>
+<meta name="claude:search" content="A small file browser for the public aerial-imagery-canada S3 bucket, starting at the national-parks folder. Click folders to move around, pick a file to see its size, a thumbnail preview, raster details read from the VRT, and copyable aws and gdal commands. Styled like a survey map with a legend panel. Similar to an S3 bucket explorer or directory listing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--sea:light-dark(#bfe3ee,#123341);--land:light-dark(#fbfbf2,#0d1c24);--panel:light-dark(#ffffff,#132a35);
+--ink:light-dark(#13242e,#e6eef0);--soft:light-dark(#4d5f68,#9fb4bc);--brown:light-dark(#a8551b,#e0965f);
+--mag:light-dark(#d6127e,#ff5cb0);--line:light-dark(#d9d6c4,#24434f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+header{background:var(--sea);padding:28px 16px 22px;border-bottom:2px solid var(--brown)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-weight:800;font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 10px}
+.sub{color:var(--soft);margin:0}
+.crumbs{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:16px;font-weight:600}
+.crumbs button{background:none;border:0;color:var(--ink);font:inherit;padding:8px 6px;min-height:44px;cursor:pointer;border-radius:6px;text-decoration:underline;text-decoration-color:var(--brown);text-underline-offset:4px}
+.crumbs button:last-child{text-decoration:none;color:var(--mag)}
+.crumbs span{color:var(--brown)}
+main{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:24px;padding:24px 16px 48px}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:18px}
+h2{font-size:20px;font-weight:800;margin:0 0 12px}
+.mode{font-size:13px;color:var(--soft);margin:0 0 12px}
+.mode b{color:var(--brown)}
+ul{list-style:none;margin:0;padding:0}
+li button{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:52px;padding:8px 10px;border:0;border-bottom:1px solid var(--line);background:none;color:var(--ink);font:inherit;text-align:left;cursor:pointer;border-radius:6px}
+li button:hover,li button[aria-current=true]{background:var(--sea)}
+li button:focus-visible,.btn:focus-visible,.crumbs button:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.nm{overflow-wrap:anywhere;font-weight:600}
+.sz{color:var(--soft);font-size:14px;white-space:nowrap;text-align:right}
+.ic{width:22px;height:22px}
+.empty{color:var(--soft);padding:12px 0}
+.map{background:var(--sea);border-radius:8px;display:grid;place-items:center;padding:14px;margin-bottom:16px;background-image:repeating-radial-gradient(circle at 30% 40%,transparent 0 22px,color-mix(in srgb,var(--brown) 18%,transparent) 22px 23px)}
+.map img{max-width:100%;max-height:440px;display:block}
+dl{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:0 0 16px}
+dt{color:var(--soft);font-size:14px}dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.big{font-size:28px;font-weight:800;color:var(--mag);line-height:1.1}
+.cmd{border:1px solid var(--line);border-radius:8px;margin-bottom:10px}
+.cmd div{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 4px 4px 12px;font-size:14px;color:var(--soft)}
+.cmd pre{margin:0;padding:10px 12px;border-top:1px solid var(--line);font-size:13px;background:var(--land);border-radius:0 0 8px 8px}
+.btn{background:var(--ink);color:var(--land);border:0;border-radius:6px;font:600 14px Overpass,sans-serif;padding:10px 14px;min-height:44px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center}
+.btn.alt{background:none;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.note{font-size:13px;color:var(--soft)}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<h1>Aerial imagery Canada</h1>
+<p class="sub">Public S3 bucket <code>s3://aerial-imagery-canada</code>, ca-central-1, no sign-in needed.</p>
+<nav class="crumbs" id="crumbs" aria-label="Path"></nav>
+</div></header>
+<main class="wrap">
+<section aria-labelledby="lh"><h2 id="lh">Contents</h2><p class="mode" id="mode">Loading…</p><ul id="list"></ul></section>
+<section aria-labelledby="ph" id="prev"><h2 id="ph">Preview</h2><p class="empty">Pick a folder or file.</p></section>
+</main>
+<script>
+{
+const BUCKET='aerial-imagery-canada',BASE=`https://${BUCKET}.s3.ca-central-1.amazonaws.com/`,START='national-parks/';
+const P='national-parks/banff-national-park/',F='Banff-national-park-2025-15cm-RGBN-';
+// Snapshot taken 2026-12-15, used when the page cannot reach S3 directly
+const SNAP={
+ '':{dirs:['national-parks/'],files:[]},
+ 'national-parks/':{dirs:[P],files:[]},
+ [P]:{dirs:[],files:[
+  {k:P+F+'mosaic.tif',s:614797669138,m:'2026-08-25T17:37:59Z'},
+  {k:P+F+'mosaic.vrt',s:4147,m:'2026-08-26T19:08:15Z'},
+  {k:P+F+'thumbnail.png',s:272618,m:'2026-08-25T13:32:04Z'}]}};
+const LOCAL={[P+F+'thumbnail.png']:'thumb.png'};
+const VRT={[P+F+'mosaic.vrt']:`<VRTDataset rasterXSize="1020080" rasterYSize="1180080"><SRS>PROJCS["NAD83 / UTM zone 11N",AUTHORITY["EPSG","26911"]]</SRS><GeoTransform>477000.0, 0.15, 0.0, 5793000.0, 0.0, -0.15</GeoTransform><VRTRasterBand band="1"><ColorInterp>Red</ColorInterp></VRTRasterBand><VRTRasterBand band="2"><ColorInterp>Green</ColorInterp></VRTRasterBand><VRTRasterBand band="3"><ColorInterp>Blue</ColorInterp></VRTRasterBand><VRTRasterBand band="4"></VRTRasterBand></VRTDataset>`};
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const url=k=>BASE+k.split('/').map(encodeURIComponent).join('/');
+const base=k=>k.replace(/\/$/,'').split('/').pop();
+const fmt=b=>{const u=['B','KiB','MiB','GiB','TiB'];let i=0;while(b>=1024&&i<4){b/=1024;i++}return (i?b.toFixed(b<10?2:1):b)+' '+u[i]};
+const day=s=>new Date(s).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'});
+const ICON={dir:'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7h7l2 2h9v10H3z" fill="var(--sea)"/></svg>',
+ img:'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 17l6-6 4 4 3-3 5 5" stroke="var(--brown)"/></svg>',
+ file:'<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>'};
+const kind=k=>/\.(tif|tiff|png|jpe?g|webp)$/i.test(k)?'img':'file';
+
+let live=null,cur=START,items=null,sel=null;
+
+async function listLive(prefix){
+ let dirs=[],files=[],tok='';
+ do{
+  const q=`?list-type=2&delimiter=/&prefix=${encodeURIComponent(prefix)}`+(tok?`&continuation-token=${encodeURIComponent(tok)}`:'');
+  const r=await fetch(BASE+q);if(!r.ok)throw Error(r.status);
+  const x=new DOMParser().parseFromString(await r.text(),'application/xml');
+  const t=(n,s)=>n.getElementsByTagName(s)[0]?.textContent;
+  for(const c of x.getElementsByTagName('CommonPrefixes'))dirs.push(t(c,'Prefix'));
+  for(const c of x.getElementsByTagName('Contents')){const k=t(c,'Key');if(k!==prefix)files.push({k,s:+t(c,'Size'),m:t(c,'LastModified')})}
+  tok=t(x,'IsTruncated')==='true'?t(x,'NextContinuationToken'):'';
+ }while(tok);
+ return{dirs,files};
+}
+async function list(prefix){
+ if(live!==false){try{const r=await listLive(prefix);live=true;return r}catch(e){live=false}}
+ return SNAP[prefix]||{dirs:[],files:[]};
+}
+async function vrtText(k){
+ if(live){try{const r=await fetch(url(k));if(r.ok)return await r.text()}catch(e){}}
+ return VRT[k]||null;
+}
+function parseVrt(txt){
+ const x=new DOMParser().parseFromString(txt,'application/xml'),d=x.documentElement;
+ const W=+d.getAttribute('rasterXSize'),H=+d.getAttribute('rasterYSize');
+ const gt=(x.getElementsByTagName('GeoTransform')[0]?.textContent||'').split(',').map(Number);
+ const srs=x.getElementsByTagName('SRS')[0]?.textContent||'';
+ const crs=(srs.match(/^PROJCS\["([^"]+)"/)||srs.match(/^GEOGCS\["([^"]+)"/)||[])[1]||'Unknown';
+ const epsg=(srs.match(/AUTHORITY\["EPSG","(\d+)"\]\]$/)||[])[1];
+ const bands=[...x.getElementsByTagName('VRTRasterBand')].filter(b=>b.getAttribute('band')).map(b=>b.getElementsByTagName('ColorInterp')[0]?.textContent||'Near-IR / other');
+ return{W,H,px:gt[1],ox:gt[0],oy:gt[3],crs,epsg,bands};
+}
+
+function crumbs(){
+ const parts=cur.split('/').filter(Boolean);let acc='';
+ const b=[`<button data-p="">${esc(BUCKET)}</button>`];
+ for(const p of parts){acc+=p+'/';b.push(`<span>/</span><button data-p="${esc(acc)}">${esc(p)}</button>`)}
+ $('crumbs').innerHTML=b.join('');
+}
+function renderList(){
+ const {dirs,files}=items;
+ $('mode').innerHTML=live?'<b>Live</b> listing straight from S3.':'<b>Snapshot</b> from 15 Dec 2026. This viewer blocks calls to S3, so open the page file in a normal browser for a live listing.';
+ const tot=files.reduce((a,f)=>a+f.s,0);
+ $('list').innerHTML=(cur?`<li><button data-p="${esc(cur.replace(/[^/]+\/$/,''))}">${ICON.dir}<span class="nm">..</span><span class="sz">up</span></button></li>`:'')
+  +dirs.map(d=>`<li><button data-p="${esc(d)}">${ICON.dir}<span class="nm">${esc(base(d))}/</span><span class="sz">folder</span></button></li>`).join('')
+  +files.map(f=>`<li><button data-k="${esc(f.k)}" aria-current="${sel===f.k}">${ICON[kind(f.k)]}<span class="nm">${esc(base(f.k))}</span><span class="sz">${esc(fmt(f.s))}</span></button></li>`).join('')
+  +(!dirs.length&&!files.length?'<li class="empty">Nothing here.</li>':'')
+  +(files.length>1?`<li class="note" style="padding-top:10px">${files.length} files, ${esc(fmt(tot))} total</li>`:'');
+}
+function cmd(label,text){return `<div class="cmd"><div><span>${esc(label)}</span><button class="btn alt" data-copy="${esc(text)}">Copy</button></div><pre><code>${esc(text)}</code></pre></div>`}
+
+async function preview(){
+ const {dirs,files}=items,el=$('prev');
+ const f=sel&&files.find(x=>x.k===sel);
+ const thumb=files.find(x=>/thumbnail\.(png|jpe?g|webp)$/i.test(x.k))||files.find(x=>/\.(png|jpe?g|webp)$/i.test(x.k));
+ const vrt=files.find(x=>/\.vrt$/i.test(x.k));
+ const big=files.slice().sort((a,b)=>b.s-a.s)[0];
+ const title=f?base(f.k):(cur?base(cur):BUCKET);
+ let h=`<h2 id="ph">${esc(title)}</h2>`;
+ const show=f&&/\.(png|jpe?g|webp)$/i.test(f.k)?f:thumb;
+ if(show)h+=`<div class="map"><img id="pimg" alt="${esc(base(show.k))}" src="${esc(url(show.k))}" data-local="${esc(LOCAL[show.k]||'')}"></div>`;
+ if(f){
+  h+=`<dl><dt>Size</dt><dd><span class="big">${esc(fmt(f.s))}</span><br><span class="note">${esc(f.s.toLocaleString())} bytes</span></dd><dt>Modified</dt><dd>${esc(day(f.m))}</dd><dt>Key</dt><dd><code>${esc(f.k)}</code></dd></dl>`;
+  h+=`<div class="row"><a class="btn" href="${esc(url(f.k))}" target="_blank" rel="noopener">Open file</a>${live&&/\.tiff?$/i.test(f.k)?`<a class="btn alt" href="viewer.html?url=${encodeURIComponent(url(f.k))}">Stream in viewer</a>`:''}</div>`;
+ }else if(!files.length){
+  h+=`<p class="note">${dirs.length} folder${dirs.length===1?'':'s'} here. Pick one to see its imagery.</p>`;
+ }else{
+  h+=`<dl><dt>Files</dt><dd>${files.length}</dd><dt>Largest</dt><dd>${esc(base(big.k))}<br><span class="big">${esc(fmt(big.s))}</span></dd></dl>`;
+ }
+ h+=`<div id="meta"></div>`;
+ const s3=`s3://${BUCKET}/`+(f?f.k:cur);
+ h+=f?cmd('Download with the AWS CLI',`aws s3 cp --no-sign-request ${s3} .`):cmd('List with the AWS CLI',`aws s3 ls --no-sign-request ${s3}`);
+ const g=f&&/\.(tif|tiff|vrt)$/i.test(f.k)?f:(!f&&vrt);
+ if(g)h+=cmd('Inspect without downloading (GDAL)',`gdalinfo /vsicurl/${url(g.k)}`);
+ if(f&&f.s>5e9)h+=`<p class="note">This file is huge. GDAL and QGIS can read windows of it over HTTP range requests instead of downloading it whole.</p>`;
+ el.innerHTML=h;
+ const img=$('pimg');
+ if(img)img.onerror=()=>{const l=img.dataset.local;if(l&&img.getAttribute('src')!==l)img.src=l;else img.closest('.map').remove()};
+ const vk=f&&/\.vrt$/i.test(f.k)?f.k:(vrt&&(!f||/\.(tif|tiff|png)$/i.test(f.k))?vrt.k:null);
+ if(vk){
+  const t=await vrtText(vk);if(!t||!$('meta'))return;
+  const m=parseVrt(t);if(!m.W)return;
+  const km=v=>(v/1000).toLocaleString(undefined,{maximumFractionDigits:1})+' km';
+  const gp=(m.W*m.H/1e9).toLocaleString(undefined,{maximumFractionDigits:0});
+  $('meta').innerHTML=`<h2>Raster details</h2><dl>
+   <dt>Resolution</dt><dd><span class="big">${esc(m.px*100)} cm</span> per pixel</dd>
+   <dt>Pixels</dt><dd>${esc(m.W.toLocaleString())} × ${esc(m.H.toLocaleString())} (${esc(gp)} gigapixels)</dd>
+   <dt>Coverage</dt><dd>${esc(km(m.W*m.px))} × ${esc(km(m.H*m.px))} bounding box</dd>
+   <dt>Bands</dt><dd>${esc(m.bands.length)}: ${esc(m.bands.join(', '))}</dd>
+   <dt>Projection</dt><dd>${esc(m.crs)}${m.epsg?` (EPSG:${esc(m.epsg)})`:''}</dd>
+   <dt>Origin</dt><dd>${esc(m.ox.toLocaleString())} E, ${esc(m.oy.toLocaleString())} N</dd></dl>`;
+ }
+}
+
+async function go(p){
+ cur=p;sel=null;crumbs();$('list').innerHTML='<li class="empty">Loading…</li>';
+ items=await list(p);renderList();preview();
+}
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.copy!=null){navigator.clipboard?.writeText(b.dataset.copy).then(()=>{b.textContent='Copied';setTimeout(()=>b.textContent='Copy',1500)},()=>{b.textContent='Select and copy';});return}
+ if(b.dataset.p!=null)return go(b.dataset.p);
+ if(b.dataset.k){sel=sel===b.dataset.k?null:b.dataset.k;renderList();preview()}
+});
+go(START);
+}
+</script>
+</body>
+</html>
