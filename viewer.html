@@ -36,6 +36,7 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--mag);outline-of
 .go button{background:none;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:600 13px Overpass,sans-serif;padding:6px 10px;min-height:44px;cursor:pointer}
 .go button:hover{background:var(--sea)}
 .go[hidden]{display:none}
+@media(max-width:600px){.legend{left:8px;right:8px;bottom:36px;max-width:none;padding:8px 12px}.legend>.s:first-child,#xy,#dl,.go>.s{display:none}.legend b{font-size:18px}.bar{margin:4px 0}.go{flex-wrap:nowrap;overflow-x:auto;margin-top:4px}.go button{flex:none}}
 .ramp{height:10px;border-radius:3px;background:linear-gradient(90deg,#8b5a2b,#f5f0d0 30%,#9ccf6e 60%,#1f7a2e);margin:6px 0 2px}
 .rl{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
 #status{position:absolute;z-index:6;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--land);border:1px solid var(--line);border-radius:10px;padding:14px 18px;max-width:min(460px,90%);text-align:center}
