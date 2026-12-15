@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Banff mosaic in 3D</title>
+<meta name="description" content="Banff National Park 2025 15 cm aerial mosaic draped over 30 m and 1 m lidar terrain in 3D, streamed tile by tile from public cloud-optimised GeoTIFFs.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<style>
+:root{color-scheme:light dark;--sea:light-dark(#bfe3ee,#123341);--land:light-dark(#fbfbf2,#0d1c24);--ink:light-dark(#13242e,#e6eef0);--soft:light-dark(#4d5f68,#9fb4bc);--brown:light-dark(#a8551b,#e0965f);--mag:light-dark(#d6127e,#ff5cb0);--line:light-dark(#d9d6c4,#24434f)}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--land);color:var(--ink);font:16px/1.5 Overpass,system-ui,sans-serif;display:grid;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{background:var(--sea);border-bottom:2px solid var(--brown);padding:8px 16px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;position:relative;z-index:3}
+h1{font-size:clamp(20px,2.6vw,26px);font-weight:800;line-height:1.05;margin:0;flex:1 1 240px}
+h1 small{display:block;font-size:13px;font-weight:400;color:var(--soft);margin-top:4px}
+.seg{display:flex;border:1px solid var(--ink);border-radius:8px;overflow:hidden;flex:none}
+.seg button{background:var(--land);color:var(--ink);border:0;font:600 14px Overpass,sans-serif;padding:8px 12px;min-height:44px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--land)}
+#opts{display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center}
+label{font-size:14px;display:flex;align-items:center;gap:8px;min-height:44px}
+label output{font-variant-numeric:tabular-nums;min-width:3.2em;color:var(--soft)}
+input[type=range]{width:96px;accent-color:var(--mag)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--mag)}
+input:disabled+output,label:has(input:disabled){opacity:.5}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+.lnk{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px;padding:0 12px;border:1px solid var(--ink);border-radius:8px;color:var(--ink);font:600 14px Overpass,sans-serif;text-decoration:none;background:var(--land);cursor:pointer}
+.lnk:hover{background:var(--line)}
+#gear{display:none}
+#map{position:relative;background:var(--land)}
+#map .maplibregl-canvas{outline:none}
+.legend{position:absolute;z-index:5;right:12px;bottom:30px;background:var(--land);border:1px solid var(--line);border-radius:10px;padding:10px 14px;font-size:14px;width:min(340px,calc(100% - 24px));box-shadow:0 2px 10px rgb(0 0 0/.15)}
+.legend b{font-size:24px;font-weight:800;color:var(--mag);font-variant-numeric:tabular-nums}
+.legend .s{color:var(--soft);font-size:13px}
+.row{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.bar{height:4px;border-radius:2px;background:var(--line);margin:6px 0 4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--brown);width:0;transition:width .3s}
+.go{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:8px}
+.go button{background:none;color:var(--ink);border:1px solid var(--line);border-radius:6px;font:600 13px Overpass,sans-serif;padding:6px 10px;min-height:44px;cursor:pointer}
+.go button:hover{background:var(--sea)}
+.ramp{height:10px;border-radius:3px;background:linear-gradient(90deg,#8b5a2b,#f5f0d0 30%,#9ccf6e 60%,#1f7a2e);margin:6px 0 2px}
+.rl{display:flex;justify-content:space-between;font-size:12px;color:var(--soft)}
+#status{position:absolute;z-index:6;left:50%;top:40%;transform:translate(-50%,-50%);background:var(--land);border:1px solid var(--line);border-radius:10px;padding:14px 18px;max-width:min(460px,90%);text-align:center;box-shadow:0 2px 10px rgb(0 0 0/.2)}
+#status[hidden],#warn[hidden],#cross[hidden]{display:none}
+#warn{margin-top:6px;padding:6px 8px;border-radius:6px;background:light-dark(#fdecef,#3a1424);color:var(--ink);font-size:13px}
+#warn button{margin-left:6px;min-height:32px;border:1px solid var(--ink);border-radius:6px;background:var(--land);color:var(--ink);font:600 13px Overpass,sans-serif;cursor:pointer}
+.btn{background:var(--ink);color:var(--land);border:0;border-radius:6px;font:600 14px Overpass,sans-serif;padding:8px 12px;min-height:44px;cursor:pointer;margin-top:8px}
+#cross{position:absolute;z-index:4;left:50%;top:50%;width:26px;height:26px;margin:-13px 0 0 -13px;pointer-events:none}
+#cross:before,#cross:after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px rgb(0 0 0/.55)}
+#cross:before{left:12px;top:0;width:2px;height:26px}#cross:after{top:12px;left:0;height:2px;width:26px}
+.maplibregl-ctrl-group button{width:36px;height:36px}
+@media(pointer:coarse){.maplibregl-ctrl-group button{width:44px;height:44px}input[type=range]{height:44px}}
+.maplibregl-ctrl-attrib{font-size:11px}
+@media(max-width:600px){
+ header{padding:6px 8px;gap:6px;flex-wrap:nowrap}
+ h1{display:none}
+ .seg{flex:1 1 auto}.seg button{flex:1 1 auto;padding:6px 6px;font-size:13px}
+ #gear{display:inline-flex}
+ #opts{display:none;position:absolute;left:0;right:0;top:100%;background:var(--sea);border-bottom:2px solid var(--brown);padding:4px 12px 8px;flex-direction:column;align-items:stretch;gap:0}
+ header.open #opts{display:flex}
+ #opts label{justify-content:space-between}
+ #opts label:has(input[type=checkbox]){justify-content:flex-start}
+ #opts input[type=range]{flex:1;width:auto}
+ .legend{left:8px;right:8px;bottom:26px;width:auto;padding:6px 10px}
+ .legend b{font-size:19px}
+ #rlab,#resl,#ndvil .rl{display:none}
+ .go{flex-wrap:nowrap;overflow-x:auto;margin-top:4px;scrollbar-width:none}.go button{flex:none}
+ .go .s{display:none}
+}
+</style>
+</head>
+<body>
+<header id="hdr">
+<h1>Banff National Park, 2025, in 3D <small>15 cm RGB + near-infrared mosaic on 30 m and 1 m lidar terrain, streamed tile by tile</small></h1>
+<div class="seg" role="group" aria-label="Band combination">
+<button data-mode="rgb" aria-pressed="true">True colour</button><button data-mode="cir" aria-pressed="false">Infrared</button><button data-mode="ndvi" aria-pressed="false">NDVI</button>
+</div>
+<div id="opts">
+<label>Brightness <input type="range" id="exp" min="-0.6" max="0.6" step="0.05" value="0"><output id="expo">0.00</output></label>
+<label>Relief <input type="range" id="exag" min="1" max="3" step="0.1" value="1"><output id="exago">1.0×</output></label>
+<label><input type="checkbox" id="osm" checked> Basemap</label>
+<label title="Show trees and buildings: use the surface models (DSM) instead of bare earth (DTM)"><input type="checkbox" id="dsm"> Trees</label>
+</div>
+<button class="lnk" id="gear" aria-expanded="false" aria-controls="opts" aria-label="Display settings">&#9881;</button>
+<a class="lnk" id="to2d" href="viewer.html" title="Open the flat 2D viewer at this spot">2D map</a>
+</header>
+<div id="map">
+<div id="cross" hidden></div>
+<div id="status">Starting…</div>
+<div class="legend" id="legend">
+<div class="s" id="rlab">Under the pointer</div>
+<div class="row"><b id="elev">–</b><span class="s" id="esrc"></span><span class="s" id="xy"></span></div>
+<div class="s" id="resl"><span id="res">–</span> <span id="cam"></span></div>
+<div id="ndvil" hidden><div class="ramp"></div><div class="rl"><span>bare, water</span><span>dense vegetation</span></div></div>
+<div class="bar"><i id="lb"></i></div>
+<div class="s" id="load">Connecting…</div>
+<div id="warn" hidden></div>
+<div class="go" id="go"><span class="s">Fly to:</span> <button data-go="banff">Banff town</button><button data-go="louise">Lake Louise</button><button data-go="moraine">Moraine Lake</button><button data-go="lidar">1 m lidar</button><button data-go="V1">Whole park</button></div>
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+
+<!-- Hub worker: opens the GeoTIFFs, reads tile indexes lazily, fetches byte ranges, dedupes and caches decoded blocks -->
+<script id="hub-src" type="text/plain">
+'use strict';
+const TS={1:1,2:1,3:2,4:4,5:8,6:1,7:1,8:2,9:4,10:8,11:4,12:8,13:4,16:8,17:8,18:8};
+const files={};
+const stats={req:{},bytes:{},keys:[]};
+let budget=128*1048576,used=0,statsDirty=false;
+const cache=new Map(),pending=new Map(),waiterKey=new Map();
+const CH=1024;
+
+function readVal(dv,o,type,le){
+ switch(type){
+  case 3:return dv.getUint16(o,le);case 8:return dv.getInt16(o,le);
+  case 4:case 13:return dv.getUint32(o,le);case 9:return dv.getInt32(o,le);
+  case 11:return dv.getFloat32(o,le);case 12:return dv.getFloat64(o,le);
+  case 16:case 17:case 18:{const a=dv.getUint32(o,le),b=dv.getUint32(o+4,le);return le?b*4294967296+a:a*4294967296+b}
+  case 5:return dv.getUint32(o,le)/dv.getUint32(o+4,le);
+  default:return dv.getUint8(o);
+ }
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function rangeFetch(url,start,len,signal){
+ let err;
+ for(let attempt=0;attempt<3;attempt++){
+  try{
+   const r=await fetch(url,{headers:{Range:'bytes='+start+'-'+(start+len-1)},signal});
+   if(r.status!==206){
+    try{r.body&&r.body.cancel()}catch(e){}
+    const e=new Error(r.status===200?'the server ignored the byte range':'HTTP '+r.status);
+    if(r.status>=500||r.status===429){err=e;await sleep(400*(attempt+1));continue}
+    throw e;
+   }
+   const b=new Uint8Array(await r.arrayBuffer());
+   const h=new URL(url).host;stats.req[h]=(stats.req[h]||0)+1;stats.bytes[h]=(stats.bytes[h]||0)+b.length;statsDirty=true;
+   return b;
+  }catch(e){
+   if(e&&e.name==='AbortError')throw e;
+   err=e;if(/byte range|HTTP 4/.test(String(e&&e.message)))throw e;
+   await sleep(400*(attempt+1));
+  }
+ }
+ throw err;
+}
+async function openTiff(url){
+ let head=await rangeFetch(url,0,65536);
+ const le=head[0]===0x49;
+ const D=()=>new DataView(head.buffer,head.byteOffset,head.byteLength);
+ async function ensure(off,len){
+  if(off+len<=head.length)return true;
+  if(off+len>head.length+(4<<20))return false;
+  const more=await rangeFetch(url,head.length,Math.max(off+len-head.length,65536));
+  const n=new Uint8Array(head.length+more.length);n.set(head);n.set(more,head.length);head=n;return true;
+ }
+ let d=D();const ver=d.getUint16(2,le),big=ver===43;
+ if(!big&&ver!==42)throw new Error('not a TIFF file');
+ let off=big?readVal(d,8,16,le):d.getUint32(4,le);
+ const ifds=[];
+ while(off&&ifds.length<64){
+  const hs=big?8:2,es=big?20:12;
+  if(!await ensure(off,hs))throw new Error('IFD out of range');
+  d=D();const n=big?readVal(d,off,16,le):d.getUint16(off,le);
+  await ensure(off,hs+n*es+(big?8:4));d=D();
+  const tags={};
+  for(let i=0;i<n;i++){
+   const e=off+hs+i*es,tag=d.getUint16(e,le),type=d.getUint16(e+2,le),count=big?readVal(d,e+4,16,le):d.getUint32(e+4,le),vo=e+(big?12:8);
+   const inline=(TS[type]||1)*count<=(big?8:4);
+   tags[tag]={type,count,inline,pos:inline?vo:(big?readVal(d,vo,16,le):d.getUint32(vo,le))};
+  }
+  off=big?readVal(d,off+hs+n*es,16,le):d.getUint32(off+hs+n*es,le);
+  ifds.push(tags);
+ }
+ async function vals(t){
+  if(!t)return null;
+  const sz=TS[t.type]||1,len=sz*t.count;let dv,base;
+  if(t.inline||await ensure(t.pos,len)){dv=D();base=t.pos}
+  else{const b=await rangeFetch(url,t.pos,len);dv=new DataView(b.buffer);base=0}
+  const out=new Array(t.count);
+  for(let i=0;i<t.count;i++)out[i]=readVal(dv,base+i*sz,t.type,le);
+  return out;
+ }
+ const one=async(t,def)=>t?(await vals(t))[0]:def;
+ const levels=[];
+ for(const t of ifds){
+  if((await one(t[254],0))&4)continue;
+  if(!t[322]||!t[324])continue;
+  const W=await one(t[256]),H=await one(t[257]),tw=await one(t[322]),th=await one(t[323]);
+  const L={W,H,tw,th,tx:Math.ceil(W/tw),ty:Math.ceil(H/th),comp:await one(t[259],1),spp:await one(t[277],1),
+   bps:t[258]?await vals(t[258]):[8],sf:await one(t[339],1),pred:await one(t[317],1),
+   jt:t[347]?new Uint8Array(await vals(t[347])):null,off:t[324],cnt:t[325]};
+  if(L.off.inline)L.offV=await vals(L.off);
+  if(L.cnt.inline)L.cntV=await vals(L.cnt);
+  L.ch={off:new Map(),cnt:new Map()};
+  levels.push(L);
+ }
+ if(!levels.length)throw new Error('no tiled images');
+ const t0=ifds[0];
+ const scale=await vals(t0[33550]),tie=await vals(t0[33922]);
+ let nodata=null;
+ if(t0[42113]){const a=await vals(t0[42113]);nodata=parseFloat(String.fromCharCode(...a.filter(c=>c)))}
+ const ox=tie[3]-tie[0]*scale[0],oy=tie[4]+tie[1]*scale[1];
+ for(const L of levels){L.rx=scale[0]*levels[0].W/L.W;L.ry=scale[1]*levels[0].H/L.H}
+ return {url,le,levels,ox,oy,nodata};
+}
+async function arrGet(F,L,which,idx){
+ const t=L[which],inl=L[which+'V'];
+ if(inl)return inl[idx];
+ const c=Math.floor(idx/CH),map=L.ch[which];
+ let p=map.get(c);
+ if(!p){
+  const n=Math.min(CH,t.count-c*CH),sz=TS[t.type];
+  p=rangeFetch(F.url,t.pos+c*CH*sz,n*sz).then(b=>{const dv=new DataView(b.buffer);const a=new Float64Array(n);for(let i=0;i<n;i++)a[i]=readVal(dv,i*sz,t.type,F.le);return a});
+  p.catch(()=>map.delete(c));
+  map.set(c,p);
+ }
+ return (await p)[idx-c*CH];
+}
+async function getRaw(f,l,bx,by,signal){
+ const F=files[f],L=F.levels[l];
+ if(bx<0||by<0||bx>=L.tx||by>=L.ty)return null;
+ const idx=by*L.tx+bx;
+ const [off,cnt]=await Promise.all([arrGet(F,L,'off',idx),arrGet(F,L,'cnt',idx)]);
+ if(!off||!cnt)return null;
+ if(f==='img'){
+  // GDAL COG with MASK_INTERLEAVED_WITH_IMAGERY: [data][4 byte trailer][4 byte mask size][mask data][trailer]
+  let b=await rangeFetch(F.url,off,cnt+8+4096,signal);
+  const dv=new DataView(b.buffer,b.byteOffset,b.byteLength);
+  let mask=null;
+  if(b.length>=cnt+8&&dv.getUint32(cnt,F.le)===dv.getUint32(cnt-4,F.le)){
+   const ml=dv.getUint32(cnt+4,F.le);
+   if(ml>0&&ml<(1<<21)){
+    if(cnt+8+ml>b.length){
+     const rest=await rangeFetch(F.url,off+b.length,cnt+8+ml-b.length,signal);
+     const n=new Uint8Array(cnt+8+ml);n.set(b);n.set(rest,b.length);b=n;
+    }
+    mask=b.slice(cnt+8,cnt+8+ml);
+   }
+  }
+  return {bytes:b.slice(0,cnt),mask};
+ }
+ return {bytes:await rangeFetch(F.url,off,cnt,signal),mask:null};
+}
+function sizeOf(data){let s=64;if(data)for(const k in data){const v=data[k];if(v&&v.byteLength)s+=v.byteLength}return s}
+function put(key,data){
+ const old=cache.get(key);if(old){used-=old.size;cache.delete(key)}
+ const size=sizeOf(data);cache.set(key,{data,size});used+=size;
+ for(const [k,e] of cache){if(used<=budget)break;cache.delete(k);used-=e.size}
+}
+function reply(port,msg,tr){try{port.postMessage(msg,tr||[])}catch(e){}}
+function onBlk(port,m){
+ const {id,key}=m;
+ const c=cache.get(key);
+ if(c){cache.delete(key);cache.set(key,c);reply(port,{t:'blk',id,kind:c.data?'data':'empty',data:c.data});return}
+ if(m.cachedOnly){reply(port,{t:'blk',id,kind:'miss'});return}
+ let p=pending.get(key);
+ waiterKey.set(id,key);
+ if(p){p.waiters.set(id,port);return}
+ p={waiters:new Map([[id,port]]),ctrl:new AbortController(),state:'fetch'};
+ pending.set(key,p);
+ if(!files[m.f]){pending.delete(key);waiterKey.delete(id);reply(port,{t:'blk',id,kind:'err',msg:'file not open'});return}
+ getRaw(m.f,m.l,m.bx,m.by,p.ctrl.signal).then(raw=>{
+  if(stats.keys.length<400)stats.keys.push(key+(raw?':'+raw.bytes.length:':0'));
+  if(pending.get(key)!==p)return;
+  if(!raw){pending.delete(key);put(key,null);for(const [wid,pt] of p.waiters){waiterKey.delete(wid);reply(pt,{t:'blk',id:wid,kind:'empty'})}return}
+  if(!p.waiters.size){pending.delete(key);return}
+  const [wid,pt]=p.waiters.entries().next().value;
+  p.waiters.delete(wid);waiterKey.delete(wid);p.state='decode';
+  const tr=[raw.bytes.buffer];if(raw.mask)tr.push(raw.mask.buffer);
+  reply(pt,{t:'blk',id:wid,kind:'raw',key,f:m.f,l:m.l,bytes:raw.bytes,mask:raw.mask},tr);
+ }).catch(err=>{
+  if(pending.get(key)!==p)return;
+  pending.delete(key);
+  const msg=err&&err.name==='AbortError'?'aborted':String(err&&err.message||err);
+  for(const [wid,pt] of p.waiters){waiterKey.delete(wid);reply(pt,{t:'blk',id:wid,kind:'err',msg})}
+ });
+}
+function onPut(m){
+ if(!m.err)put(m.key,m.data);
+ const p=pending.get(m.key);if(!p)return;pending.delete(m.key);
+ for(const [wid,pt] of p.waiters){waiterKey.delete(wid);reply(pt,m.err?{t:'blk',id:wid,kind:'err',msg:m.err}:{t:'blk',id:wid,kind:'data',data:m.data})}
+}
+function onCancel(m){
+ const key=waiterKey.get(m.id);if(key===undefined)return;waiterKey.delete(m.id);
+ const p=pending.get(key);if(!p)return;
+ p.waiters.delete(m.id);
+ if(!p.waiters.size&&p.state==='fetch'){p.ctrl.abort();pending.delete(key)}
+}
+function cleanMeta(F){
+ return {le:F.le,ox:F.ox,oy:F.oy,nodata:F.nodata,levels:F.levels.map(L=>({W:L.W,H:L.H,tw:L.tw,th:L.th,tx:L.tx,ty:L.ty,comp:L.comp,spp:L.spp,bps:L.bps,sf:L.sf,pred:L.pred,jt:L.jt,rx:L.rx,ry:L.ry}))};
+}
+let metaMsg=null;const portQueue=[];
+self.onmessage=async e=>{
+ const m=e.data;
+ if(m.t==='open'){
+  budget=m.budget||budget;
+  const meta={},errors={};
+  await Promise.all(Object.entries(m.urls).map(async([id,url])=>{
+   try{files[id]=await openTiff(url);meta[id]=cleanMeta(files[id])}catch(err){errors[id]=String(err&&err.message||err)}
+  }));
+  metaMsg={t:'meta',meta,errors};
+  self.postMessage(metaMsg);
+ }else if(m.t==='port'){
+  const port=e.ports[0];
+  port.onmessage=ev=>{const q=ev.data;if(q.t==='blk')onBlk(port,q);else if(q.t==='put')onPut(q);else if(q.t==='cancel')onCancel(q)};
+ }else if(m.t==='openMore'){
+  const meta={},errors={};
+  await Promise.all(Object.entries(m.urls).map(async([id,url])=>{
+   try{if(!files[id])files[id]=await openTiff(url);meta[id]=cleanMeta(files[id])}catch(err){errors[id]=String(err&&err.message||err)}
+  }));
+  self.postMessage({t:'metaMore',meta,errors});
+ }else if(m.t==='budget'){budget=m.budget}
+};
+setInterval(()=>{if(statsDirty){statsDirty=false;self.postMessage({t:'stats',stats,cacheMB:used/1048576,pending:pending.size})}},500);
+</script>
+
+<!-- Render worker: decodes blocks, reprojects into web mercator tiles, band maths, terrain encoding -->
+<script id="render-src" type="text/plain">
+'use strict';
+let hub,WI=0,META=null,PARK=null,seq=0,toUTM,toLCC;
+const blkWait=new Map(),jobs=new Map(),decoders={},cov={};
+const FEATHER=96; // metres over which 1 m lidar is blended into the 30 m DEM
+const AbortErr=()=>{const e=new Error('aborted');e.name='AbortError';return e};
+const LUT=new Uint8Array(1024*3);
+(function(){const st=[[-0.2,139,90,43],[0,245,240,208],[0.25,156,207,110],[0.6,31,122,46]];
+ for(let i=0;i<1024;i++){const v=i/1023*2-1;let c;
+  if(v<=st[0][0])c=st[0].slice(1);else if(v>=st[3][0])c=st[3].slice(1);
+  else{let k=0;while(v>st[k+1][0])k++;const t=(v-st[k][0])/(st[k+1][0]-st[k][0]);c=[1,2,3].map(j=>st[k][j]+(st[k+1][j]-st[k][j])*t)}
+  LUT[i*3]=Math.round(c[0]);LUT[i*3+1]=Math.round(c[1]);LUT[i*3+2]=Math.round(c[2])}})();
+
+self.onmessage=e=>{
+ const m=e.data;
+ if(m.t==='init'){
+  WI=m.wi;META=m.meta;PARK=m.park;
+  try{importScripts(...m.libs)}catch(err){self.postMessage({t:'fatal',msg:'Could not load the decoding libraries ('+err.message+')'});return}
+  proj4.defs('EPSG:26911','+proj=utm +zone=11 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+  proj4.defs('EPSG:3979','+proj=lcc +lat_0=49 +lon_0=-95 +lat_1=49 +lat_2=77 +x_0=0 +y_0=0 +ellps=GRS80 +towgs84=0,0,0,0,0,0,0 +units=m +no_defs');
+  toUTM=proj4('EPSG:4326','EPSG:26911');toLCC=proj4('EPSG:4326','EPSG:3979');
+  hub=e.ports[0];hub.onmessage=onHub;
+  self.postMessage({t:'ready'});
+ }else if(m.t==='job')runJob(m);
+ else if(m.t==='cancel')cancelJob(m.id);
+ else if(m.t==='meta')Object.assign(META,m.meta);
+};
+function cancelJob(id){
+ const j=jobs.get(id);if(!j)return;j.cancelled=true;jobs.delete(id);
+ for(const bid of j.blk){hub.postMessage({t:'cancel',id:bid});const w=blkWait.get(bid);if(w){blkWait.delete(bid);w.reject(AbortErr())}}
+}
+async function getDecoder(f,l){
+ const k=f+'/'+l;if(decoders[k])return decoders[k];
+ const L=META[f].levels[l];
+ const p={tileWidth:L.tw,tileHeight:L.th,planarConfiguration:1,bitsPerSample:L.bps,predictor:L.pred};
+ if(L.comp===7)p.JPEGTables=L.jt;
+ decoders[k]=GeoTIFF.getDecoder(L.comp,p);
+ return decoders[k];
+}
+async function getMaskDecoder(){
+ if(!decoders.mask)decoders.mask=GeoTIFF.getDecoder(8,{tileWidth:512,tileHeight:512,planarConfiguration:1,bitsPerSample:[1],predictor:1});
+ return decoders.mask;
+}
+async function decodeBlock(f,l,bytes,mask){
+ const L=META[f].levels[l];
+ const dec=await getDecoder(f,l);
+ const out=await dec.decode(bytes.buffer.byteLength===bytes.byteLength?bytes.buffer:bytes.slice().buffer);
+ if(f==='img'){
+  if(out.byteLength<L.tw*L.th*4)throw new Error('short JPEG tile');
+  let m=null;
+  if(mask){
+   try{
+    const md=new Uint8Array(await (await getMaskDecoder()).decode(mask.buffer.byteLength===mask.byteLength?mask.buffer:mask.slice().buffer));
+    const rb=Math.ceil(L.tw/8);
+    let all=true;for(let i=0;i<md.length;i++)if(md[i]!==255){all=false;break}
+    if(!all&&md.length>=rb*L.th){
+     m=new Uint8Array(L.tw*L.th);
+     for(let y=0;y<L.th;y++){const ro=y*rb,o=y*L.tw;for(let x=0;x<L.tw;x++)m[o+x]=(md[ro+(x>>3)]>>(7-(x&7)))&1?255:0}
+    }
+   }catch(err){m=null}
+  }else{
+   // no mask information: fall back to nodata 0 in all four bands
+   const u=new Uint32Array(out,0,L.tw*L.th);m=new Uint8Array(L.tw*L.th);for(let i=0;i<u.length;i++)m[i]=u[i]?255:0;
+  }
+  return {rgbn:out.byteLength===L.tw*L.th*4?out:out.slice(0,L.tw*L.th*4),mask:m?m.buffer:null};
+ }
+ let f32=new Float32Array(out,0,L.tw*L.th);
+ if(!META[f].le){const dv=new DataView(out);f32=new Float32Array(L.tw*L.th);for(let i=0;i<f32.length;i++)f32[i]=dv.getFloat32(i*4,false)}
+ return {f32:f32.buffer.byteLength===f32.byteLength?f32.buffer:f32.slice().buffer};
+}
+async function onHub(e){
+ const m=e.data;if(m.t!=='blk')return;
+ const w=blkWait.get(m.id);
+ if(m.kind==='raw'){
+  let data=null,err=null;
+  try{data=await decodeBlock(m.f,m.l,m.bytes,m.mask)}catch(x){err=String(x&&x.message||x)}
+  hub.postMessage({t:'put',key:m.key,data,err});
+  if(w){blkWait.delete(m.id);err?w.reject(new Error(err)):w.resolve(data)}
+  return;
+ }
+ if(!w)return;blkWait.delete(m.id);
+ if(m.kind==='data')w.resolve(m.data);else if(m.kind==='empty')w.resolve(null);else if(m.kind==='miss')w.resolve(undefined);
+ else w.reject(m.msg==='aborted'?AbortErr():new Error(m.msg));
+}
+function getBlock(job,f,l,bx,by){
+ if(job.cancelled)return Promise.reject(AbortErr());
+ const id=WI+':'+(++seq);job.blk.add(id);
+ return new Promise((resolve,reject)=>{
+  blkWait.set(id,{resolve:v=>{job.blk.delete(id);resolve(v)},reject:x=>{job.blk.delete(id);reject(x)}});
+  hub.postMessage({t:'blk',id,key:f+'/'+l+'/'+bx+'/'+by,f,l,bx,by,cachedOnly:!!job.cachedOnly});
+ });
+}
+// Coarse grid of control points: mercator pixel positions -> source CRS, bilinearly interpolated per pixel
+function grid(z,x,y,N,P,G,tr){
+ const n=G+1,gx=new Float64Array(n*n),gy=new Float64Array(n*n),Z2=2**z,NP=N+2*P;
+ let x0=Infinity,x1=-Infinity,y0=Infinity,y1=-Infinity;
+ for(let j=0;j<n;j++){
+  const my=(y+(-P+j*NP/G)/N)/Z2,lat=Math.atan(Math.sinh(Math.PI*(1-2*my)))*180/Math.PI;
+  for(let i=0;i<n;i++){
+   const lon=(x+(-P+i*NP/G)/N)/Z2*360-180;
+   const p=tr.forward([lon,lat]),k=j*n+i;gx[k]=p[0];gy[k]=p[1];
+   if(p[0]<x0)x0=p[0];if(p[0]>x1)x1=p[0];if(p[1]<y0)y0=p[1];if(p[1]>y1)y1=p[1];
+  }
+ }
+ const c=(G>>1)*n+(G>>1);
+ const px=Math.sqrt(Math.hypot(gx[c+1]-gx[c],gy[c+1]-gy[c])*Math.hypot(gx[c+n]-gx[c],gy[c+n]-gy[c]))/(NP/G);
+ return {gx,gy,G,NP,x0,x1,y0,y1,px};
+}
+function pickLevel(levels,px,factor){let b=0;for(let k=0;k<levels.length;k++)if(levels[k].rx<=px*factor)b=k;return b}
+function srcRect(g,M,L,m=0){
+ const sx0=(g.x0-M.ox)/L.rx-0.5,sx1=(g.x1-M.ox)/L.rx-0.5,sy0=(M.oy-g.y1)/L.ry-0.5,sy1=(M.oy-g.y0)/L.ry-0.5;
+ const ix0=Math.max(0,Math.floor(sx0)-m),ix1=Math.min(L.W-1,Math.floor(sx1)+1+m),iy0=Math.max(0,Math.floor(sy0)-m),iy1=Math.min(L.H-1,Math.floor(sy1)+1+m);
+ return {ix0,ix1,iy0,iy1,ww:ix1-ix0+1,wh:iy1-iy0+1,empty:ix1<ix0||iy1<iy0};
+}
+function coords(g,M,L,wx0,wy0){
+ const {gx,gy,G,NP}=g,n=G+1,SX=new Float32Array(NP*NP),SY=new Float32Array(NP*NP),ax=new Float64Array(n),ay=new Float64Array(n);
+ for(let py=0;py<NP;py++){
+  const v=(py+0.5)*G/NP;let j=v|0;if(j>=G)j=G-1;const fv=v-j;
+  for(let i=0;i<n;i++){const a=j*n+i,b=a+n;ax[i]=(gx[a]+(gx[b]-gx[a])*fv-M.ox)/L.rx-0.5-wx0;ay[i]=(M.oy-(gy[a]+(gy[b]-gy[a])*fv))/L.ry-0.5-wy0}
+  const row=py*NP;
+  for(let px=0;px<NP;px++){const u=(px+0.5)*G/NP;let i=u|0;if(i>=G)i=G-1;const fu=u-i;SX[row+px]=ax[i]+(ax[i+1]-ax[i])*fu;SY[row+px]=ay[i]+(ay[i+1]-ay[i])*fu}
+ }
+ return {SX,SY};
+}
+async function blocksFor(job,f,l,L,r){
+ const bx0=Math.floor(r.ix0/L.tw),bx1=Math.floor(r.ix1/L.tw),by0=Math.floor(r.iy0/L.th),by1=Math.floor(r.iy1/L.th);
+ const ps=[];
+ for(let by=by0;by<=by1;by++)for(let bx=bx0;bx<=bx1;bx++)ps.push(getBlock(job,f,l,bx,by).then(d=>({bx,by,d})));
+ return Promise.all(ps);
+}
+async function runJob(m){
+ const job={id:m.id,cancelled:false,blk:new Set()};jobs.set(m.id,job);
+ try{
+  const r=m.kind==='img'?await renderImg(job,m):m.kind==='pt'?await pointElev(job,m):await renderDem(job,m);
+  if(job.cancelled)return;
+  jobs.delete(m.id);
+  self.postMessage(Object.assign({t:'done',id:m.id},r.msg),r.tr||[]);
+ }catch(err){
+  if(job.cancelled)return;jobs.delete(m.id);
+  self.postMessage({t:'fail',id:m.id,msg:String(err&&err.message||err),abort:err&&err.name==='AbortError'});
+ }
+}
+const EMPTY={msg:{empty:true}};
+async function renderImg(job,m){
+ const {z,x,y}=m,mode=m.mode,k=2**m.exp,N=z>=18?640:512;
+ const M=META.img;
+ const g=grid(z,x,y,N,0,z<9?32:16,toUTM);
+ if(g.x1<PARK[0]||g.x0>PARK[2]||g.y1<PARK[1]||g.y0>PARK[3])return EMPTY;
+ const l=pickLevel(M.levels,g.px,1.0001),L=M.levels[l];
+ const r=srcRect(g,M,L);if(r.empty)return EMPTY;
+ const res=await blocksFor(job,'img',l,L,r);
+ if(job.cancelled)throw AbortErr();
+ const {ww,wh,ix0,iy0,ix1,iy1}=r;
+ const P=new Uint32Array(ww*wh),Mk=new Uint8Array(ww*wh);
+ let any=false;
+ for(const {bx,by,d} of res){
+  if(!d)continue;any=true;
+  const bxs=bx*L.tw,bys=by*L.th,cx0=Math.max(ix0,bxs),cx1=Math.min(ix1,bxs+L.tw-1),cy0=Math.max(iy0,bys),cy1=Math.min(iy1,bys+L.th-1);
+  const src=new Uint32Array(d.rgbn,0,L.tw*L.th),msk=d.mask?new Uint8Array(d.mask):null,n=cx1-cx0+1;
+  for(let yy=cy0;yy<=cy1;yy++){
+   const so=(yy-bys)*L.tw+(cx0-bxs),dO=(yy-iy0)*ww+(cx0-ix0);
+   P.set(src.subarray(so,so+n),dO);
+   if(msk)Mk.set(msk.subarray(so,so+n),dO);else Mk.fill(255,dO,dO+n);
+  }
+ }
+ if(!any)return EMPTY;
+ const {SX,SY}=coords(g,M,L,ix0,iy0);
+ const out=new Uint8ClampedArray(N*N*4);
+ const dx=ww>1?1:0,dy=wh>1?ww:0,xm=Math.max(0,ww-2),ym=Math.max(0,wh-2);
+ let nonEmpty=false;
+ for(let i=0,n=N*N;i<n;i++){
+  let sx=SX[i],sy=SY[i];
+  if(sx<0)sx=0;else if(sx>ww-1)sx=ww-1;if(sy<0)sy=0;else if(sy>wh-1)sy=wh-1;
+  let x0=sx|0,y0=sy|0;if(x0>xm)x0=xm;if(y0>ym)y0=ym;
+  const fx=sx-x0,fy=sy-y0,o=y0*ww+x0,o1=o+dx,o2=o+dy,o3=o2+dx;
+  const w0=Mk[o]*(1-fx)*(1-fy),w1=Mk[o1]*fx*(1-fy),w2=Mk[o2]*(1-fx)*fy,w3=Mk[o3]*fx*fy,a=w0+w1+w2+w3;
+  if(a<1)continue;
+  const p0=P[o],p1=P[o1],p2=P[o2],p3=P[o3],ia=1/a,q=i*4;
+  const R=((p0&255)*w0+(p1&255)*w1+(p2&255)*w2+(p3&255)*w3)*ia;
+  const Gn=(((p0>>8)&255)*w0+((p1>>8)&255)*w1+((p2>>8)&255)*w2+((p3>>8)&255)*w3)*ia;
+  if(mode===2){
+   const NI=((p0>>>24)*w0+(p1>>>24)*w1+(p2>>>24)*w2+(p3>>>24)*w3)*ia;
+   const v=(NI-R)/(NI+R+0.0001),li=Math.round((v+1)*511.5)*3;
+   out[q]=LUT[li];out[q+1]=LUT[li+1];out[q+2]=LUT[li+2];
+  }else if(mode===1){
+   const NI=((p0>>>24)*w0+(p1>>>24)*w1+(p2>>>24)*w2+(p3>>>24)*w3)*ia;
+   out[q]=NI*k;out[q+1]=R*k;out[q+2]=Gn*k;
+  }else{
+   const B=(((p0>>16)&255)*w0+((p1>>16)&255)*w1+((p2>>16)&255)*w2+((p3>>16)&255)*w3)*ia;
+   out[q]=R*k;out[q+1]=Gn*k;out[q+2]=B*k;
+  }
+  out[q+3]=a;nonEmpty=true;
+ }
+ if(!nonEmpty)return EMPTY;
+ const info={level:l,res:L.rx,blocks:res.length};
+ if(typeof createImageBitmap==='function'){
+  try{const bmp=await createImageBitmap(new ImageData(out,N,N));return {msg:{bmp,info},tr:[bmp]}}catch(e){}
+ }
+ return {msg:{rgba:out.buffer,w:N,h:N,info},tr:[out.buffer]};
+}
+// HRDEM coverage from its coarsest overview (1 block for the whole 500 km file)
+function coverage(job,f){
+ if(cov[f])return cov[f];
+ const M=META[f],l=M.levels.length-1,L=M.levels[l];
+ cov[f]=(async()=>{
+  if(L.tx*L.ty>4)return null;
+  const blocks=[];for(let by=0;by<L.ty;by++)for(let bx=0;bx<L.tx;bx++)blocks.push({bx,by,d:await getBlock({blk:new Set(),cancelled:false},f,l,bx,by)});
+  const W=L.tx*L.tw,H=L.ty*L.th,a=new Uint8Array(W*H);
+  for(const {bx,by,d} of blocks){if(!d)continue;const v=new Float32Array(d.f32);for(let yy=0;yy<L.th;yy++)for(let xx=0;xx<L.tw;xx++){const q=v[yy*L.tw+xx];if(q>-1000&&q<1e5)a[(by*L.th+yy)*W+bx*L.tw+xx]=1}}
+  return {a,W,H,L};
+ })().catch(()=>{delete cov[f];return undefined});
+ return cov[f];
+}
+async function mayHaveLidar(job,f,g){
+ const M=META[f];if(!M)return false;
+ const c=await coverage(job,f);if(c===null)return true;if(!c)return false;
+ const L=c.L,x0=Math.floor((g.x0-M.ox)/L.rx)-1,x1=Math.floor((g.x1-M.ox)/L.rx)+1,y0=Math.floor((M.oy-g.y1)/L.ry)-1,y1=Math.floor((M.oy-g.y0)/L.ry)+1;
+ for(let y=Math.max(0,y0);y<=Math.min(c.H-1,y1);y++)for(let x=Math.max(0,x0);x<=Math.min(c.W-1,x1);x++)if(c.a[y*c.W+x])return true;
+ return false;
+}
+async function sampleDem(job,f,l,g,out,strict){
+ // when magnifying the 30 m grid by more than 2x, Catmull-Rom (passes through every DEM post) avoids the
+ // faceted look of bilinear patches; elsewhere, and near nodata, plain bilinear
+ const M=META[f],L=M.levels[l],cubic=!strict&&L.rx>2*g.px,r=srcRect(g,M,L,cubic?1:0);if(r.empty)return 0;
+ const res=await blocksFor(job,f,l,L,r);
+ if(job.cancelled)throw AbortErr();
+ const {ww,wh,ix0,iy0,ix1,iy1}=r,Wn=new Float32Array(ww*wh).fill(NaN);
+ let any=false;
+ for(const {bx,by,d} of res){
+  if(!d)continue;
+  const v=new Float32Array(d.f32),bxs=bx*L.tw,bys=by*L.th,cx0=Math.max(ix0,bxs),cx1=Math.min(ix1,bxs+L.tw-1),cy0=Math.max(iy0,bys),cy1=Math.min(iy1,bys+L.th-1);
+  for(let yy=cy0;yy<=cy1;yy++){const so=(yy-bys)*L.tw-bxs,dO=(yy-iy0)*ww-ix0;for(let xx=cx0;xx<=cx1;xx++){const q=v[so+xx];if(q>-1000&&q<1e5){Wn[dO+xx]=q;any=true}}}
+ }
+ if(!any)return 0;
+ const {SX,SY}=coords(g,M,L,ix0,iy0);
+ const dx=ww>1?1:0,dy=wh>1?ww:0,xm=Math.max(0,ww-2),ym=Math.max(0,wh-2);
+ let cnt=0;
+ for(let i=0,n=SX.length;i<n;i++){
+  let sx=SX[i],sy=SY[i];
+  if(strict){if(sx<0||sy<0||sx>ww-1||sy>wh-1)continue}
+  else{if(sx<0)sx=0;else if(sx>ww-1)sx=ww-1;if(sy<0)sy=0;else if(sy>wh-1)sy=wh-1}
+  let x0=sx|0,y0=sy|0;if(x0>xm)x0=xm;if(y0>ym)y0=ym;
+  const fx=sx-x0,fy=sy-y0,o=y0*ww+x0;
+  if(cubic){
+   const xa=x0>0?x0-1:0,xc=x0+1<ww?x0+1:ww-1,xd=x0+2<ww?x0+2:ww-1,ya=y0>0?y0-1:0,yc=y0+1<wh?y0+1:wh-1,yd=y0+2<wh?y0+2:wh-1;
+   const t=fx,t2=t*t,t3=t2*t,a0=(-t3+2*t2-t)/2,a1=(3*t3-5*t2+2)/2,a2=(-3*t3+4*t2+t)/2,a3=(t3-t2)/2;
+   const u=fy,u2=u*u,u3=u2*u,b0=(-u3+2*u2-u)/2,b1=(3*u3-5*u2+2)/2,b2=(-3*u3+4*u2+u)/2,b3=(u3-u2)/2;
+   const row=y=>{const q=y*ww;return Wn[q+xa]*a0+Wn[q+x0]*a1+Wn[q+xc]*a2+Wn[q+xd]*a3};
+   const v=row(ya)*b0+row(y0)*b1+row(yc)*b2+row(yd)*b3;
+   if(v===v){out[i]=v;cnt++;continue}
+  }
+  const v0=Wn[o],v1=Wn[o+dx],v2=Wn[o+dy],v3=Wn[o+dy+dx];
+  const w0=(1-fx)*(1-fy),w1=fx*(1-fy),w2=(1-fx)*fy,w3=fx*fy;
+  if(v0===v0&&v1===v1&&v2===v2&&v3===v3){out[i]=v0*w0+v1*w1+v2*w2+v3*w3;cnt++}
+  else if(!strict){let s=0,ws=0;if(v0===v0){s+=v0*w0;ws+=w0}if(v1===v1){s+=v1*w1;ws+=w1}if(v2===v2){s+=v2*w2;ws+=w2}if(v3===v3){s+=v3*w3;ws+=w3}if(ws>1e-6){out[i]=s/ws;cnt++}}
+ }
+ return cnt;
+}
+async function samplePoint(job,f,l,X,Y){
+ const M=META[f],L=M.levels[l],sx=(X-M.ox)/L.rx-0.5,sy=(M.oy-Y)/L.ry-0.5,x0=Math.floor(sx),y0=Math.floor(sy);
+ if(x0<0||y0<0||x0+1>=L.W||y0+1>=L.H)return NaN;
+ const fx=sx-x0,fy=sy-y0,v=[],cache={};
+ for(const [xx,yy] of [[x0,y0],[x0+1,y0],[x0,y0+1],[x0+1,y0+1]]){
+  const bx=Math.floor(xx/L.tw),by=Math.floor(yy/L.th),k=bx+'/'+by;
+  if(!(k in cache))cache[k]=await getBlock(job,f,l,bx,by);
+  const d=cache[k];if(d===undefined){job.miss=true;return NaN}let q=NaN;if(d){q=new Float32Array(d.f32)[(yy-by*L.th)*L.tw+(xx-bx*L.tw)];if(!(q>-1000&&q<1e5))q=NaN}v.push(q);
+ }
+ const w=[(1-fx)*(1-fy),fx*(1-fy),(1-fx)*fy,fx*fy];let s=0,ws=0;
+ for(let i=0;i<4;i++)if(v[i]===v[i]){s+=v[i]*w[i];ws+=w[i]}
+ return ws>1e-6?s/ws:NaN;
+}
+// elevation at one point (camera placement and accuracy checks); px = DEM pixel size in metres
+async function pointElev(job,m){
+ const [X,Y]=toLCC.forward([m.lon,m.lat]);
+ const out={};job.cachedOnly=!!m.cachedOnly;
+ const S=m.s?'S':'',MR='mr'+S;
+ if(META[MR]){const l=m.native?0:pickLevel(META[MR].levels,m.px,1.5);out.mr=await samplePoint(job,MR,l,X,Y);out.mrLevel=l}
+ for(const f of ['h33'+S,'h34'+S])if(META[f]&&m.px<=25){
+  const l=m.native?0:pickLevel(META[f].levels,m.px,1.0001);const v=await samplePoint(job,f,l,X,Y);if(v===v){out.hr=v;out.hrFile=f;out.hrLevel=l}
+ }
+ if(job.miss)out.miss=true;
+ return {msg:{pt:out}};
+}
+let CRC;
+function crc32(b,s,e){if(!CRC){CRC=new Int32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;CRC[n]=c}}let c=-1;for(let i=s;i<e;i++)c=CRC[(c^b[i])&255]^(c>>>8);return (c^-1)>>>0}
+// Lossless PNG (8 bit RGB, stored deflate blocks): exact bytes, no canvas colour management involved
+function encodePNG(rgb,W,H){
+ const raw=H*(W*3+1),nb=Math.ceil(raw/65535),idat=2+raw+nb*5+4,total=8+25+12+idat+12;
+ const o=new Uint8Array(total),dv=new DataView(o.buffer);let p=0;
+ o.set([137,80,78,71,13,10,26,10]);p=8;
+ const chunk=(type,len,fill)=>{dv.setUint32(p,len);p+=4;const s=p;for(let i=0;i<4;i++)o[p++]=type.charCodeAt(i);fill();dv.setUint32(p,crc32(o,s,p));p+=4};
+ chunk('IHDR',13,()=>{dv.setUint32(p,W);dv.setUint32(p+4,H);o[p+8]=8;o[p+9]=2;o[p+10]=0;o[p+11]=0;o[p+12]=0;p+=13});
+ chunk('IDAT',idat,()=>{
+  o[p++]=0x78;o[p++]=0x01;let a=1,b=0,left=raw,row=0,col=-1;
+  while(left>0){
+   const n=Math.min(65535,left);left-=n;o[p++]=left?0:1;o[p++]=n&255;o[p++]=n>>8;o[p++]=~n&255;o[p++]=(~n>>8)&255;
+   for(let i=0;i<n;i++){let v;if(col<0){v=0;col=0}else{v=rgb[row*W*3+col];col++;if(col===W*3){col=-1;row++}}o[p++]=v;a=(a+v)%65521;b=(b+a)%65521}
+  }
+  dv.setUint32(p,((b<<16)|a)>>>0);p+=4;
+ });
+ chunk('IEND',0,()=>{});
+ return o;
+}
+async function renderDem(job,m){
+ const {z,x,y}=m,N=256,G=z<9?32:16;
+ const g=grid(z,x,y,N,0,G,toLCC);
+ const H=new Float32Array(N*N).fill(NaN);
+ // hillshade tiles (hs) only shade the basemap outside the park: one overview level coarser, no lidar
+ // s: surface models (DSM, with trees and buildings) instead of the bare-earth DTMs
+ const S=m.s&&!m.hs?'S':'',MR='mr'+S;
+ if(META[MR])await sampleDem(job,MR,pickLevel(META[MR].levels,g.px,m.hs?3:1.5),g,H,false);
+ let lid=null,lidFrac=0;
+ const hrs=[];
+ // 1 m lidar only matters once a DEM pixel is finer than about 12 m (zoom 13 and up)
+ if(z>=13&&!m.hs)for(const f of ['h33'+S,'h34'+S])if(META[f]&&await mayHaveLidar(job,f,g))hrs.push(f);
+ if(hrs.length){
+  const Pf=FEATHER/g.px,P=Math.min(128,Math.ceil(Pf)),NP=N+2*P;
+  const gp=P?grid(z,x,y,N,P,G,toLCC):g;
+  const HR=new Float32Array(NP*NP).fill(NaN);
+  let cnt=0;
+  for(const f of hrs)cnt+=await sampleDem(job,f,pickLevel(META[f].levels,g.px,1.0001),gp,HR,true);
+  if(cnt){
+   const D=new Float32Array(NP*NP);for(let i=0;i<D.length;i++)D[i]=HR[i]===HR[i]?1e9:0;
+   for(let yy=0;yy<NP;yy++)for(let xx=0;xx<NP;xx++){const i=yy*NP+xx;let d=D[i];if(!d)continue;
+    if(xx>0)d=Math.min(d,D[i-1]+3);if(yy>0){d=Math.min(d,D[i-NP]+3);if(xx>0)d=Math.min(d,D[i-NP-1]+4);if(xx<NP-1)d=Math.min(d,D[i-NP+1]+4)}D[i]=d}
+   for(let yy=NP-1;yy>=0;yy--)for(let xx=NP-1;xx>=0;xx--){const i=yy*NP+xx;let d=D[i];if(!d)continue;
+    if(xx<NP-1)d=Math.min(d,D[i+1]+3);if(yy<NP-1){d=Math.min(d,D[i+NP]+3);if(xx<NP-1)d=Math.min(d,D[i+NP+1]+4);if(xx>0)d=Math.min(d,D[i+NP-1]+4)}D[i]=d}
+   const ramp=Math.max(1,Math.min(Pf,P||1));
+   lid=new Uint8Array(16*16);const lacc=new Float32Array(256);
+   for(let yy=0;yy<N;yy++)for(let xx=0;xx<N;xx++){
+    const i=(yy+P)*NP+xx+P,hr=HR[i];if(hr!==hr)continue;
+    let t=D[i]/3/ramp;if(t>1)t=1;const w=t*t*(3-2*t),o=yy*N+xx,mr=H[o];
+    H[o]=mr===mr?mr+w*(hr-mr):hr;lacc[(yy>>4)*16+(xx>>4)]+=w;lidFrac+=w;
+   }
+   for(let i=0;i<256;i++)lid[i]=Math.round(lacc[i]/256*255);
+   lidFrac/=N*N;
+  }
+ }
+ // nodata (outside Canada) gets the lowest valid height in the tile, not 0, so tile bounding boxes stay tight
+ let hmin=Infinity;for(let i=0;i<N*N;i++){const h=H[i];if(h>-1000&&h<10000&&h<hmin)hmin=h}
+ if(hmin===Infinity)hmin=0;
+ const rgb=new Uint8Array(N*N*3);
+ for(let i=0;i<N*N;i++){let h=H[i];if(!(h>-1000&&h<10000))h=hmin;const v=Math.round((h+32768)*256),q=i*3;rgb[q]=(v>>16)&255;rgb[q+1]=(v>>8)&255;rgb[q+2]=v&255}
+ const png=encodePNG(rgb,N,N);
+ let hmax=-Infinity;for(let i=0;i<N*N;i++){const h=H[i];if(h>-1000&&h<10000&&h>hmax)hmax=h}
+ if(hmax===-Infinity)hmax=hmin;
+ const msg={png:png.buffer,info:{lidFrac},mm:[hmin,hmax]};if(lid&&lidFrac>0)msg.lid=lid.buffer;
+ return {msg,tr:[png.buffer]};
+}
+</script>
+
+<script>
+(async()=>{
+'use strict';
+let map=null;
+const done={img:0,dem:0};
+let osmFail=0,peak=0;
+window.__b3={log:[]};
+const $=id=>document.getElementById(id);
+const URLS={
+ img:'https://aerial-imagery-canada.s3.ca-central-1.amazonaws.com/national-parks/banff-national-park/Banff-national-park-2025-15cm-RGBN-mosaic.tif',
+ mr:'https://canelevation-dem.s3.ca-central-1.amazonaws.com/mrdem-30/mrdem-30-dtm.tif',
+ h33:'https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-1m/3_3-mosaic-1m-dtm.tif',
+ h34:'https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-1m/3_4-mosaic-1m-dtm.tif'
+};
+const LIBS=['https://cdn.jsdelivr.net/npm/geotiff@3.1.0-beta.0/dist-browser/geotiff.js','https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.22.0/proj4.js'];
+const PARK_UTM=[477000,5615988,630012,5793000];
+const PARK_LL=[-117.34,50.68,-115.09,52.29];
+const EARTH=40075016.686;
+const coarse=matchMedia('(pointer: coarse)').matches;
+const small=matchMedia('(max-width: 600px)').matches;
+const qs=new URLSearchParams(location.search);
+const DEBUG=qs.has('debug');
+const status=t=>{const s=$('status');if(t==null)s.hidden=true;else{s.hidden=false;s.innerHTML=t}};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+if(!window.maplibregl){status('The map library could not be loaded. Check your connection and reload.');return}
+if(!maplibregl.supported||!(()=>{try{const c=document.createElement('canvas');return !!(c.getContext('webgl2')||c.getContext('webgl'))}catch(e){return false}})()){status('This browser cannot show 3D maps (WebGL is unavailable).<br><a class="lnk" href="viewer.html">Open the 2D viewer</a>');}
+
+/* ---------- workers ---------- */
+const mkWorker=id=>new Worker(URL.createObjectURL(new Blob([$(id).textContent],{type:'text/javascript'})));
+const NW=Math.max(2,Math.min(coarse?3:4,(navigator.hardwareConcurrency||4)-1));
+const hub=mkWorker('hub-src');
+const pool=[];
+const jobs=new Map();
+let jobSeq=0,stats={req:{},bytes:{}},failCount=0,lastFail='',fatal=false;
+const lidTiles=new Map();
+let readyResolve;const ready=new Promise(r=>readyResolve=r);
+let dsmWait=null;
+hub.onerror=e=>{fatal=true;status('The data worker failed to start: '+esc(e.message||'unknown error'))};
+hub.onmessage=e=>{
+ const m=e.data;
+ if(m.t==='meta'){
+  if(!m.meta.img){fatal=true;status('Could not open the imagery file.<br><span class="s">'+esc(m.errors.img||'')+'</span><br><button class="btn" onclick="location.reload()">Retry</button>');}
+  if(!m.meta.mr)warn('Terrain could not be opened ('+esc(m.errors.mr||'')+'); showing a flat surface.');
+  for(let i=0;i<NW;i++){
+   const w=mkWorker('render-src'),ch=new MessageChannel();
+   hub.postMessage({t:'port'},[ch.port1]);
+   const W={w,load:0,i};pool.push(W);
+   w.onmessage=onWorker;
+   w.onerror=e=>{
+    warn('A rendering worker failed: '+esc(e.message||'unknown error'));
+    // fail its jobs so MapLibre does not wait on them forever, and stop sending it work
+    W.load=1e9;for(const [id,j] of jobs)if(j.W===W){jobs.delete(id);j.reject(new Error('worker failed'))}
+    updLoad();
+   };
+   w.postMessage({t:'init',wi:i,meta:m.meta,park:PARK_UTM,libs:LIBS},[ch.port2]);
+  }
+  window.__b3.meta=m.meta;
+  readyResolve(m.meta);
+ }else if(m.t==='stats'){stats=m.stats;window.__b3.hubStats=m;updLoad()}
+ else if(m.t==='metaMore'){for(const W of pool)W.w.postMessage({t:'meta',meta:m.meta});Object.assign(window.__b3.meta,m.meta);if(dsmWait){dsmWait(m);dsmWait=null}}
+};
+hub.postMessage({t:'open',urls:URLS,budget:(coarse?96:256)*1048576});
+let workersReady=0;
+function onWorker(e){
+ const m=e.data;
+ if(m.t==='ready'){workersReady++;return}
+ if(m.t==='fatal'){fatal=true;status(esc(m.msg)+'<br><button class="btn" onclick="location.reload()">Retry</button>');return}
+ const j=jobs.get(m.id);if(!j)return;
+ jobs.delete(m.id);j.W.load--;
+ if(DEBUG&&window.__b3.log.length<4000)window.__b3.log.push([Math.round(performance.now()),'done-'+j.kind,j.key,m.t]);
+ if(m.t==='done'){
+  if(m.lid)lidTiles.set(j.key,new Uint8Array(m.lid));
+  if(m.mm&&j.terrain){demStats.set(j.key,m.mm);if(!demDone.has(j.key))demDone.set(j.key,frameNo);if(demStats.size>6000)demStats.delete(demStats.keys().next().value)}
+  if(m.pt)j.resolve(m.pt);
+  else if(m.empty)j.resolve({data:new ArrayBuffer(0)});
+  else if(m.bmp)j.resolve({data:m.bmp});
+  else if(m.png)j.resolve({data:m.png});
+  else if(m.rgba)createImageBitmap(new ImageData(new Uint8ClampedArray(m.rgba),m.w,m.h)).then(b=>j.resolve({data:b}),j.reject);
+  if(j.kind in done)done[j.kind]++;
+  if(!fatal&&done.img+done.dem===1)status(null);
+ }else{
+  if(m.abort)j.reject(new DOMException('aborted','AbortError'));
+  else{failCount++;lastFail=m.msg;j.reject(new Error(m.msg));showFail()}
+ }
+ updLoad();
+}
+// An imagery job waits (up to 5 s) until a terrain tile covering it has been loaded by MapLibre. Until MapLibre knows the
+// terrain heights of a tile it assumes the tile may reach down to sea level, so with the camera close to the ground
+// it asks for a large ring of imagery that is not actually visible; once the heights arrive it cancels those requests.
+const demDone=new Map(),demStats=new Map(),imgGate=[];let frameNo=0,gateOk=true;
+// Give MapLibre tight height bounds for tiles whose terrain it has not processed yet, from the terrain tiles our
+// workers already built (MapLibre would otherwise fall back to a coarse ancestor spanning sea level to the peaks).
+const ptCache=[];
+function fallbackElev(ll){
+ let best=null,bd=Infinity;
+ for(const p of ptCache){const d=Math.hypot((p.lon-ll.lng)*Math.cos(ll.lat*Math.PI/180),p.lat-ll.lat)*111320;if(d<bd){bd=d;best=p}}
+ if(best&&bd<1500)return best.elev;
+ const n0=(ll.lng+180)/360,s=Math.sin(ll.lat*Math.PI/180),m0=0.5-Math.log((1+s)/(1-s))/(4*Math.PI);
+ for(let z=17;z>=0;z--){const n=2**z,st=demStats.get(z+'/'+Math.floor(n0*n)+'/'+Math.floor(m0*n));if(st)return (st[0]+st[1])/2}
+ return best?best.elev:null;
+}
+function patchTerrain(){
+ const t=map.terrain;if(!t||t.__b3)return;t.__b3=true;
+ // MapLibre draws a terrain tile at zoom z with the DEM tile at z-1, yet it also downloads the DEM tiles at z
+ // (only their parents are ever used). Skip those unused ones: with MRDEM blocks at about 1 MB each this
+ // removes a third or more of the terrain traffic. Tiles at the source maxzoom are kept, they are used directly.
+ try{
+  const tm=map.style.tileManagers.dem;
+  if(tm&&typeof tm._addTerrainIdealTiles==='function'&&!tm.__b3){
+   tm.__b3=true;
+   tm._addTerrainIdealTiles=function(ids){
+    const out=[],seen=new Set(),minz=this._source.minzoom,maxz=this._source.maxzoom,add=id=>{if(!seen.has(id.key)){seen.add(id.key);out.push(id)}};
+    for(const id of ids){
+     const z=id.canonical.z;
+     if(id.overscaledZ>z||z>=maxz||z<=minz){add(id);continue}
+     add(id.scaledTo(z-1));
+     add(id.scaledTo(Math.max(minz,Math.min(z,5))));
+    }
+    return out;
+   };
+  }
+ }catch(e){console.warn('terrain tile patch skipped',e)}
+ // When no DEM tile covers a point yet MapLibre reports an elevation of 0, which can drop the camera below the
+ // mountains (it then requests tiles for the wrong view and may never recover). Use our own estimate instead.
+ const origGE=t.getElevationForLngLatZoom.bind(t);t.__origGE=origGE;
+ t.getElevationForLngLatZoom=(lnglat,zoom)=>{
+  try{
+   const {tileID}=t._getOverscaledTileIDFromLngLatZoom(lnglat,zoom);
+   const st=t.tileManager.getSourceTile(tileID,true);
+   if(!st||!st.dem){const fb=fallbackElev(lnglat);if(fb!=null){t.__fb=true;return fb*t.exaggeration}}
+  }catch(e){}
+  t.__fb=false;
+  return origGE(lnglat,zoom);
+ };
+ const orig=t.getMinMaxElevation.bind(t);
+ t.getMinMaxElevation=tileID=>{
+  const r=orig(tileID);
+  try{
+   const own=t.tileManager.getSourceTile(tileID,false);
+   if(own&&own.dem)return r;
+   const c=tileID.canonical;
+   for(let z=Math.min(c.z-1,17),k=0;z>=0&&k<8;z--,k++){
+    const sh=c.z-z,st=demStats.get(z+'/'+(c.x>>sh)+'/'+(c.y>>sh));
+    if(st){const ex=t.exaggeration;return {minElevation:st[0]*ex,maxElevation:st[1]*ex}}
+   }
+  }catch(e){}
+  return r;
+ };
+}
+function scanDem(){
+ // terrain tiles MapLibre has actually loaded (internal API, guarded); remember the frame they were first seen in
+ try{
+  const tm=map.style.tileManagers.dem;
+  for(const id of tm._inViewTiles.getAllIds()){const t=tm._inViewTiles.getTileById(id);if(t&&t.dem){const c=t.tileID.canonical,k=c.z+'/'+c.x+'/'+c.y;if(!demDone.has(k))demDone.set(k,frameNo)}}
+  if(demDone.size>4000)demDone.delete(demDone.keys().next().value);
+ }catch(e){gateOk=false}
+}
+function demReadyFor(z,x,y){
+ if(!gateOk)return true;
+ for(let d=1;d<=3;d++){const zd=Math.min(z-d,17),sh=z-zd;if(zd<0)break;const f=demDone.get(zd+'/'+(x>>sh)+'/'+(y>>sh));if(f!==undefined&&frameNo-f>=2)return true}
+ return false;
+}
+function flushGate(){
+ const now=performance.now();
+ for(let i=0;i<imgGate.length;){const g=imgGate[i];if(now-g.t>5000||demReadyFor(g.z,g.x,g.y)){imgGate.splice(i,1);g.go()}else i++}
+}
+setInterval(()=>{if(imgGate.length)flushGate()},150);
+function runJob(kind,url,ac){
+ const mm=/^b3(img|dem):\/\/(\d+)\/(\d+)\/(\d+)(?:\?(.*))?$/.exec(url);
+ if(!mm)return Promise.reject(new Error('bad tile url '+url));
+ const z=+mm[2],x=+mm[3],y=+mm[4],q=new URLSearchParams(mm[5]||'');
+ if(DEBUG&&window.__b3.log.length<2000)window.__b3.log.push([Math.round(performance.now()),kind+(q.get('hs')?'hs':''),z,x,y,map?+map.getZoom().toFixed(4):null,map?+map.getPitch().toFixed(1):null,map?Math.round(map.transform.elevation):null,map?map.getCenter().lat.toFixed(6):null]);
+ const isHs=q.get('hs')==='1';
+ return ready.then(meta=>new Promise((resolve,reject)=>{
+  if(ac.signal.aborted)return reject(new DOMException('aborted','AbortError'));
+  if(kind==='img'&&!meta.img)return resolve({data:new ArrayBuffer(0)});
+  if(kind==='img'&&map&&map.getTerrain()&&!demReadyFor(z,x,y)){
+   const g={t:performance.now(),z,x,y,go:()=>start()};imgGate.push(g);
+   ac.signal.addEventListener('abort',()=>{const i=imgGate.indexOf(g);if(i>=0){imgGate.splice(i,1);reject(new DOMException('aborted','AbortError'))}});
+   updLoad();return;
+  }
+  start();
+  function start(){
+  if(ac.signal.aborted)return reject(new DOMException('aborted','AbortError'));
+  const id=++jobSeq;
+  let W=pool[0];for(const p of pool)if(p.load<W.load)W=p;
+  W.load++;
+  jobs.set(id,{resolve,reject,W,kind,key:z+'/'+x+'/'+y,terrain:kind==='dem'&&!isHs});
+  W.w.postMessage({t:'job',id,kind,z,x,y,mode:{rgb:0,cir:1,ndvi:2}[q.get('m')]||0,exp:+(q.get('e')||0),hs:q.get('hs')==='1',s:q.get('s')==='1'});
+  ac.signal.addEventListener('abort',()=>{const j=jobs.get(id);if(!j)return;jobs.delete(id);W.load--;W.w.postMessage({t:'cancel',id});reject(new DOMException('aborted','AbortError'));updLoad()});
+  updLoad();
+  }
+ }));
+}
+// elevation of one point from the source DEMs (worker side), used to place the camera before terrain tiles arrive
+function pointElev(lon,lat,px,native,cachedOnly){
+ return ready.then(()=>new Promise((resolve,reject)=>{
+  const id=++jobSeq;let W=pool[0];for(const p of pool)if(p.load<W.load)W=p;W.load++;
+  jobs.set(id,{resolve,reject,W,kind:'pt',key:''});
+  W.w.postMessage({t:'job',id,kind:'pt',lon,lat,px,native:!!native,cachedOnly:!!cachedOnly,s:state.dsm});
+ }));
+}
+const timeout=(p,ms)=>Promise.race([p,new Promise(r=>setTimeout(()=>r(null),ms))]);
+function demPx(lat,zoom){const zd=Math.min(17,Math.max(0,Math.floor(zoom)-1));return EARTH*Math.cos(lat*Math.PI/180)/(256*2**zd)}
+async function cameraElevation(v){
+ try{
+  const r=await timeout(pointElev(v.center[0],v.center[1],demPx(v.center[1],v.zoom)),8000);if(!r)return null;
+  const e=r.hr!=null?r.hr:r.mr;if(!isFinite(e))return null;
+  ptCache.push({lon:v.center[0],lat:v.center[1],elev:e});if(ptCache.length>20)ptCache.shift();
+  return e;
+ }catch(e){return null}
+}
+window.__b3pt=pointElev;
+// our protocol handlers only queue work, so let every request reach them and prioritise terrain ourselves
+maplibregl.setMaxParallelImageRequests(64);
+maplibregl.addProtocol('b3img',(p,ac)=>runJob('img',p.url,ac));
+maplibregl.addProtocol('b3dem',(p,ac)=>runJob('dem',p.url,ac));
+
+/* ---------- map ---------- */
+const state={mode:'rgb',exp:0,rev:0,dsm:false};
+const imgTiles=()=>[`b3img://{z}/{x}/{y}?m=${state.mode}&e=${state.exp}&r=${state.rev}`];
+const demTiles=(hs)=>[`b3dem://{z}/{x}/{y}?r=${state.rev}${hs?'&hs=1':state.dsm?'&s=1':''}`];
+const projType=qs.get('proj')==='globe'?'globe':'mercator';
+const style={
+ version:8,
+ projection:{type:projType},
+ sources:{
+  osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:16,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'},
+  dem:{type:'raster-dem',tiles:demTiles(),tileSize:256,maxzoom:17,encoding:'terrarium',attribution:'Terrain: <a href="https://open.canada.ca/data/en/dataset/18752265-bda3-498c-a4ba-9dfe68cb98da">NRCan MRDEM-30, HRDEM</a>'},
+  hs:{type:'raster-dem',tiles:demTiles(1),tileSize:256,maxzoom:9,encoding:'terrarium'},
+  img:{type:'raster',tiles:imgTiles(),tileSize:512,minzoom:5,maxzoom:18,bounds:PARK_LL,attribution:'Imagery: Banff National Park 2025 15 cm mosaic'}
+ },
+ layers:[
+  {id:'bg',type:'background',paint:{'background-color':'#ece9dc'}},
+  {id:'osm',type:'raster',source:'osm',paint:{'raster-opacity':0.85,'raster-fade-duration':0}},
+  {id:'hs',type:'hillshade',source:'hs',maxzoom:15.5,paint:{'hillshade-exaggeration':0.45,'hillshade-shadow-color':'#3b2a1c','hillshade-highlight-color':'#ffffff','hillshade-accent-color':'#5a4a3a','hillshade-illumination-anchor':'map'}},
+  {id:'img',type:'raster',source:'img',paint:{'raster-fade-duration':0,'raster-resampling':'linear'}}
+ ],
+ sky:{'sky-color':'#7fb4d6','sky-horizon-blend':0.55,'horizon-color':'#dbe9ee','horizon-fog-blend':0.6,'fog-color':'#d8e4e8','fog-ground-blend':0.55,'atmosphere-blend':['interpolate',['linear'],['zoom'],0,1,9,1,12,0]}
+};
+/* ---------- camera helpers: distance in metres <-> zoom ---------- */
+const ctc=()=>(map&&map.transform.cameraToCenterDistance)||1.5*$('map').clientHeight;
+function zoomForDistance(dist,lat){return Math.log2(ctc()*EARTH*Math.cos(lat*Math.PI/180)/(512*dist))}
+function zoomForRes(mpp,lat){return Math.log2(EARTH*Math.cos(lat*Math.PI/180)/(512*mpp))}
+function curDistance(){const c=map.getCenter();return ctc()*EARTH*Math.cos(c.lat*Math.PI/180)/(512*2**map.getZoom())}
+function curRes(){const c=map.getCenter();return EARTH*Math.cos(c.lat*Math.PI/180)/(512*2**map.getZoom())}
+const VIEWS={
+ V1:'51.40000,-115.95000,140000,45,0',
+ V2:'51.41700,-116.22000,3000,65,250',
+ V3:'51.32170,-116.18600,4000,70,200',
+ V4:'51.17840,-115.57080,15cm,0,0',
+ V5:'51.15000,-115.55000,12000,70,210',
+ banff:'51.17550,-115.57000,2600,62,205',
+ louise:'51.41700,-116.22000,3000,65,250',
+ moraine:'51.32170,-116.18600,4000,70,200',
+ lidar:'51.12300,-115.43800,3500,66,300'
+};
+function parseView(h){
+ h=decodeURIComponent(h||'').replace(/^#/,'');
+ if(VIEWS[h])h=VIEWS[h];
+ const p=h.split(',');
+ if(p.length<3)return null;
+ const lat=+p[0],lon=+p[1];if(!isFinite(lat)||!isFinite(lon))return null;
+ let zoom,third=p[2].trim();
+ // the 2D viewer's format (#lat,lon,cmPerPixel): same place and detail, tilted so the relief shows
+ if(p.length===3){const cm=parseFloat(third);if(!(cm>0))return null;return {center:[lon,lat],zoom:zoomForRes(cm/100,lat),pitch:45,bearing:0}}
+ if(/z$/.test(third))zoom=parseFloat(third);
+ else if(/cm$/.test(third))zoom=zoomForRes(parseFloat(third)/100,lat);
+ else if(/km$/.test(third))zoom=zoomForDistance(parseFloat(third)*1000,lat);
+ else zoom=zoomForDistance(parseFloat(third),lat);
+ if(!isFinite(zoom))return null;
+ return {center:[lon,lat],zoom,pitch:+p[3]||0,bearing:+p[4]||0};
+}
+let lastHash='';
+function writeHash(){
+ const c=map.getCenter();
+ const h=`#${c.lat.toFixed(5)},${c.lng.toFixed(5)},${Math.round(curDistance())},${map.getPitch().toFixed(1)},${(((map.getBearing()%360)+360)%360).toFixed(1)}`;
+ lastHash=h;history.replaceState(null,'',h);
+ $('to2d').href=`viewer.html#${c.lat.toFixed(5)},${c.lng.toFixed(5)},${Math.max(1,Math.round(curRes()*100))}`;
+}
+async function applyHash(){
+ const v=parseView(location.hash);if(!v)return false;
+ const e=await cameraElevation(v);if(e!=null)v.elevation=e;
+ map.jumpTo(v);return true;
+}
+status('Opening the 572 GB imagery file and the national elevation models…');
+// the header height (and so the map height, which sets the camera distance for a given zoom) depends on the web font
+try{await Promise.race([document.fonts.ready,new Promise(r=>setTimeout(r,2000))])}catch(e){}
+const hash0=location.hash&&parseView(location.hash)?location.hash:'#V1';
+const v0=parseView(hash0);
+const e0=await cameraElevation(v0);
+map=new maplibregl.Map({
+ container:'map',style,center:v0.center,zoom:v0.zoom,pitch:v0.pitch,bearing:v0.bearing,elevation:e0||0,
+ maxPitch:80,minZoom:5,maxZoom:21,maxBounds:[[-124,47.5],[-107,55.5]],
+ attributionControl:false,
+ canvasContextAttributes:{antialias:!coarse},
+ // a 3x phone screen would cost 2.25x the fragment work of 2x for no visible gain on draped imagery
+ pixelRatio:Math.min(window.devicePixelRatio||1,2),
+ cancelPendingTileRequestsWhileZooming:true
+});
+Object.assign(window.__b3,{map,stats:()=>({hub:stats,jobs:jobs.size,done:{...done},fail:failCount,lastFail}),pending:()=>jobs.size});
+map.addControl(new maplibregl.NavigationControl({visualizePitch:false,showZoom:true,showCompass:true}),'top-right');
+const attrib=new maplibregl.AttributionControl({compact:true});
+map.addControl(attrib,small?'top-left':'bottom-right');
+// on phones start with the attribution folded into its (i) button so it does not cover the map
+if(small){const fold=()=>attrib._container&&attrib._container.classList.remove('maplibregl-compact-show');map.once('idle',fold);setTimeout(fold,2500)}
+if(!small)map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
+map.on('webglcontextlost',()=>status('The graphics context was lost (the device may be low on memory).<br><button class="btn" onclick="location.reload()">Reload</button>'));
+
+window.addEventListener('hashchange',()=>{if(location.hash!==lastHash){userMoved=true;applyHash()}});
+// until the user moves the camera, keep honouring the distance asked for in the URL if the map is resized
+let userMoved=false;
+map.on('movestart',e=>{if(e.originalEvent)userMoved=true});
+map.on('resize',()=>{if(!userMoved){const v=parseView(hash0);if(v){v.elevation=map.transform.elevation;map.jumpTo(v)}}});
+map.on('moveend',writeHash);
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+for(const b of document.querySelectorAll('[data-go]'))b.addEventListener('click',()=>{
+ const v=parseView(b.dataset.go);if(!v)return;userMoved=true;
+ if(reduce)map.jumpTo(v);else map.flyTo({...v,duration:5000,essential:true,curve:1.3});
+});
+
+/* ---------- controls ---------- */
+function refreshImagery(){map.getSource('img')?.setTiles(imgTiles())}
+for(const btn of document.querySelectorAll('[data-mode]'))btn.addEventListener('click',()=>{
+ state.mode=btn.dataset.mode;
+ for(const o of document.querySelectorAll('[data-mode]'))o.setAttribute('aria-pressed',o===btn);
+ $('ndvil').hidden=state.mode!=='ndvi';$('exp').disabled=state.mode==='ndvi';
+ refreshImagery();
+});
+let expT;
+$('exp').addEventListener('input',e=>{$('expo').textContent=(+e.target.value>0?'+':'')+(+e.target.value).toFixed(2);clearTimeout(expT);expT=setTimeout(()=>{state.exp=+e.target.value;refreshImagery()},180)});
+$('exag').addEventListener('input',e=>{const v=+e.target.value;$('exago').textContent=v.toFixed(1)+'×';map.setTerrain({source:'dem',exaggeration:v})});
+$('osm').addEventListener('change',e=>map.setLayoutProperty('osm','visibility',e.target.checked?'visible':'none'));
+// optional surface models (DSM): opened on first use, then the terrain tiles are rebuilt from them
+$('dsm').addEventListener('change',async e=>{
+ const on=e.target.checked;e.target.disabled=true;
+ try{
+  if(on&&!(window.__b3.meta&&window.__b3.meta.mrS)){
+   const r=await new Promise(res=>{dsmWait=res;hub.postMessage({t:'openMore',urls:{mrS:URLS.mr.replace('-dtm.tif','-dsm.tif'),h33S:URLS.h33.replace('-dtm.tif','-dsm.tif'),h34S:URLS.h34.replace('-dtm.tif','-dsm.tif')}})});
+   if(!r.meta.mrS){warn('The surface model could not be opened ('+esc(r.errors.mrS||'')+').');e.target.checked=false;return}
+  }
+  state.dsm=on;demStats.clear();demDone.clear();ptCache.length=0;lidTiles.clear();
+  map.getSource('dem').setTiles(demTiles());
+ }finally{e.target.disabled=false}
+});
+$('gear').addEventListener('click',()=>{const o=$('hdr').classList.toggle('open');$('gear').setAttribute('aria-expanded',o)});
+
+/* ---------- readout ---------- */
+const fmtM=v=>Math.round(v).toLocaleString('en-CA')+' m';
+function lidarAt(ll){
+ for(let z=17;z>=8;z--){
+  const n=2**z,xf=(ll.lng+180)/360*n,s=Math.sin(ll.lat*Math.PI/180),yf=(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n;
+  const k=z+'/'+Math.floor(xf)+'/'+Math.floor(yf);
+  const a=lidTiles.get(k);
+  if(a)return a[Math.min(15,Math.floor((yf%1)*16))*16+Math.min(15,Math.floor((xf%1)*16))]/255;
+ }
+ return 0;
+}
+// The readout first shows the height of the rendered surface (marked ≈ while that surface is a coarse level of
+// detail), then refines it from the full-resolution DEMs: under the pointer only from blocks already in memory,
+// at the screen centre (touch screens, or after the camera stops) the needed block is fetched.
+let readSeq=0,preciseT=0;
+const srcLabel=(lid,blend)=>(lid?'1 m lidar':blend?'lidar blend':'30 m')+(state.dsm?' surface':' DEM');
+function readout(ll,where,allowFetch){
+ $('rlab').textContent=where;
+ const ex=map.getTerrain()?.exaggeration||1;
+ const e=map.queryTerrainElevation(ll);
+ const inPark=ll.lng>=PARK_LL[0]&&ll.lng<=PARK_LL[2]&&ll.lat>=PARK_LL[1]&&ll.lat<=PARK_LL[3];
+ const lod=demPx(ll.lat,map.getZoom())>12;
+ $('elev').textContent=e==null?'–':(lod?'≈':'')+fmtM(e/ex);
+ const lw=lidarAt(ll);
+ $('esrc').textContent=e==null?'':srcLabel(lw>0.5,lw>0.02);
+ $('xy').textContent=`${ll.lat.toFixed(5)}°, ${ll.lng.toFixed(5)}°`;
+ window.__b3.last={lat:ll.lat,lon:ll.lng,elev:e==null?null:e/ex,inPark,precise:false};
+ const my=++readSeq;clearTimeout(preciseT);
+ preciseT=setTimeout(()=>{
+  pointElev(ll.lng,ll.lat,0.75,true,!allowFetch).then(r=>{
+   if(my!==readSeq||!r||r.miss)return;
+   const hr=r.hr!=null&&isFinite(r.hr)?r.hr:null,mr=isFinite(r.mr)?r.mr:null;
+   // inside the lidar feather band use the same blend weight as the terrain tiles
+   const v=hr!=null&&mr!=null?mr+(lw>0.98?1:lw)*(hr-mr):hr!=null?hr:mr;
+   if(v==null)return;
+   $('elev').textContent=fmtM(v);$('esrc').textContent=srcLabel(hr!=null&&lw>0.5,hr!=null&&lw>0.02);
+   Object.assign(window.__b3.last,{elev:v,precise:true,rendered:e==null?null:e/ex});
+  }).catch(()=>{});
+ },allowFetch?250:120);
+}
+let ptr=null;
+if(!coarse){
+ map.on('mousemove',e=>{ptr=e;readout(e.lngLat,'Under the pointer')});
+ map.getCanvas().addEventListener('mouseleave',()=>{ptr=null;readout(map.getCenter(),'At the screen centre')});
+}else $('cross').hidden=false;
+function updCam(){
+ const r=curRes();
+ $('res').textContent=(r<1?Math.round(r*100)+' cm':r<1000?r.toFixed(r<10?1:0)+' m':(r/1000).toFixed(1)+' km')+' per pixel at centre,';
+ const d=curDistance();
+ $('cam').textContent=`${d<1000?Math.round(d)+' m':(d/1000).toFixed(d<10000?1:0)+' km'} away, ${Math.round(map.getPitch())}° tilt`;
+ if(!ptr)readout(map.getCenter(),'At the screen centre');
+}
+let camRaf=0;
+map.on('move',()=>{if(!camRaf)camRaf=requestAnimationFrame(()=>{camRaf=0;updCam()})});
+map.on('idle',()=>{updCam();if(ptr)readout(ptr.lngLat,'Under the pointer');else readout(map.getCenter(),'At the screen centre',true)});
+
+/* ---------- loading and errors ---------- */
+function updLoad(){
+ let img=imgGate.length,dem=0;for(const j of jobs.values())if(j.kind==='img')img++;else if(j.kind==='dem')dem++;
+ const n=img+dem;peak=n?Math.max(peak,n):0;
+ const mb=Object.values(stats.bytes||{}).reduce((a,b)=>a+b,0)/1048576;
+ $('load').textContent=fatal?'Stopped':n?`Streaming ${img} imagery and ${dem} terrain tiles…`:(done.img+done.dem?`All visible tiles loaded. ${mb.toFixed(1)} MB streamed so far`:'Connecting…');
+ $('lb').style.width=n?Math.round(100*(1-n/Math.max(peak,1)))+'%':(done.img+done.dem?'100%':'0');
+}
+function warn(html){const w=$('warn');w.hidden=false;w.innerHTML=html}
+function showFail(){
+ warn(`${failCount} tile${failCount>1?'s':''} failed to load (${esc(lastFail)}). <button id="rt">Retry</button>`+(osmFail?'<br>Basemap tiles unavailable (offline?). Park imagery is unaffected.':''));
+ $('rt').onclick=()=>{failCount=0;$('warn').hidden=true;state.rev++;refreshImagery();map.getSource('dem').setTiles(demTiles());map.getSource('hs').setTiles(demTiles(1))};
+}
+map.on('error',e=>{
+ const sid=e.sourceId||(e.source&&e.source.id);
+ if(e.error&&e.error.name==='AbortError')return;
+ if(sid==='osm'){osmFail++;if(osmFail===1)warn('Basemap tiles unavailable (offline?). Park imagery and terrain are unaffected.');return}
+ if(sid==='img'||sid==='dem'||sid==='hs')return;
+ console.warn('map error',e.error&&e.error.message);
+});
+map.on('render',()=>{frameNo++;scanDem();if(imgGate.length)flushGate()});
+map.on('terrain',()=>patchTerrain());
+// Terrain is switched on here rather than in the style: setting it resets the centre elevation to 0 until DEM tiles
+// arrive, which would put the camera underground and make MapLibre request tiles for a far too large footprint,
+// so the elevation queried before the map was created is restored straight away.
+map.once('style.load',()=>{map.setTerrain({source:'dem',exaggeration:1});patchTerrain();
+ // ?debug=relief draws the terrain model itself as shaded relief over the imagery (for checking seams and detail)
+ if(qs.get('debug')==='relief'){map.addSource('dbg',{type:'raster-dem',tiles:demTiles(),tileSize:256,maxzoom:17,encoding:'terrarium'});map.addLayer({id:'dbgrelief',type:'hillshade',source:'dbg',paint:{'hillshade-exaggeration':0.9,'hillshade-illumination-anchor':'map'}})}
+ if(e0!=null)map.jumpTo({elevation:e0});
+});
+map.once('load',()=>{if(!fatal)status(null);updCam();writeHash()});
+ready.then(()=>{if(!fatal&&map.loaded())status(null)});
+// settled = MapLibre fired 'idle' after the last tile request, and none of our jobs is queued or running
+let idleAt=0,busyAt=1;
+map.on('idle',()=>{idleAt=performance.now()});
+map.on('dataloading',()=>{busyAt=performance.now()});
+window.__b3.idle=()=>idleAt>busyAt&&map.loaded()&&map.areTilesLoaded()&&jobs.size===0&&imgGate.length===0;
+})();
+</script>
+</body>
+</html>
