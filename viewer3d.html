@@ -134,7 +134,7 @@ button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(-
 <div class="bar"><i id="lb"></i></div>
 <div class="s" id="load">Connecting…</div>
 <div id="warn" hidden></div>
-<div class="go" id="go"><span class="s">Fly to:</span> <button data-go="banff" data-short="Banff" aria-label="Banff town">Banff town</button><button data-go="louise" data-short="Louise" aria-label="Lake Louise">Lake Louise</button><button data-go="moraine" data-short="Moraine" aria-label="Moraine Lake">Moraine Lake</button><button data-go="lidar" data-short="Lidar" aria-label="1 m lidar">1 m lidar</button><button data-go="V1" data-short="Park" aria-label="Whole park">Whole park</button></div>
+<div class="go" id="go"><span class="s">Fly to:</span> <button data-go="banff" data-short="Banff" aria-label="Banff town">Banff town</button><button data-go="louise" data-short="Louise" aria-label="Lake Louise">Lake Louise</button><button data-go="moraine" data-short="Moraine" aria-label="Moraine Lake">Moraine Lake</button><button data-go="peyto" data-short="Peyto" aria-label="Peyto Glacier (1 m lidar)">Peyto Glacier</button><button data-go="V1" data-short="Park" aria-label="Whole park">Whole park</button></div>
 </div>
 </div>
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
@@ -261,8 +261,8 @@ async function getRaw(f,l,bx,by,signal){
  const idx=by*L.tx+bx;
  const [off,cnt]=await Promise.all([arrGet(F,L,'off',idx),arrGet(F,L,'cnt',idx)]);
  if(!off||!cnt)return null;
- // every all-nodata 512 x 512 HRDEM block (bare earth and surface model, all levels) compresses to exactly 3994 bytes
- if(f[0]==='h'&&cnt===3994)return null;
+ // every all-nodata 512 x 512 NRCan HRDEM block (bare earth and surface model, all levels) compresses to exactly 3994 bytes
+ if(/^h3[34]/.test(f)&&cnt===3994)return null;
  if(f==='img'){
   // GDAL COG with MASK_INTERLEAVED_WITH_IMAGERY: [data][4 byte trailer][4 byte mask size][mask data][trailer]
   let b=await rangeFetch(F.url,off,cnt+8+4096,signal);
@@ -365,6 +365,9 @@ setInterval(()=>{if(statsDirty){statsDirty=false;self.postMessage({t:'stats',sta
 let hub,WI=0,META=null,PARK=null,seq=0,toUTM,toLCC;
 const blkWait=new Map(),jobs=new Map(),decoders={},cov={};
 const FEATHER=96; // metres over which 1 m lidar is blended into the 30 m DEM
+// 1 m lidar files, later ones win where they overlap: the two NRCan HRDEM mosaic tiles that reach the park, and the
+// 2017 Peyto Glacier lidar DEM (bare earth only, so surface-model mode uses just the NRCan files)
+const LIDS=['h33','h34','hpy'];
 const AbortErr=()=>{const e=new Error('aborted');e.name='AbortError';return e};
 const LUT=new Uint8Array(1024*3);
 (function(){const st=[[-0.2,139,90,43],[0,245,240,208],[0.25,156,207,110],[0.6,31,122,46]];
@@ -644,7 +647,7 @@ async function pointElev(job,m){
  const out={};job.cachedOnly=!!m.cachedOnly;
  const S=m.s?'S':'',MR='mr'+S;
  if(META[MR]){const l=m.native?0:pickLevel(META[MR].levels,m.px,1.5);out.mr=await samplePoint(job,MR,l,X,Y);out.mrLevel=l}
- for(const f of ['h33'+S,'h34'+S])if(META[f]&&m.px<=25){
+ for(const f of LIDS.map(k=>k+S))if(META[f]&&m.px<=25){
   const l=m.native?0:pickLevel(META[f].levels,m.px,1.0001);const v=await samplePoint(job,f,l,X,Y);if(v===v){out.hr=v;out.hrFile=f;out.hrLevel=l}
  }
  if(job.miss)out.miss=true;
@@ -739,7 +742,7 @@ async function renderDem(job,m){
  let lid=null,lidFrac=0;
  const hrs=[];
  // 1 m lidar only matters once a DEM pixel is finer than about 12 m (zoom 13 and up)
- if(z>=13)for(const f of ['h33'+S,'h34'+S])if(META[f]&&await mayHaveLidar(job,f,g))hrs.push(f);
+ if(z>=13)for(const f of LIDS.map(k=>k+S))if(META[f]&&await mayHaveLidar(job,f,g))hrs.push(f);
  if(hrs.length){
   const Pf=FEATHER/g.px,P=Math.min(128,Math.ceil(Pf)),NP=N+2*P;
   const gp=P?grid(z,x,y,N,P,G,toLCC):g;gp.reg=g.reg;
@@ -788,7 +791,9 @@ const URLS={
  img:'https://aerial-imagery-canada.s3.ca-central-1.amazonaws.com/national-parks/banff-national-park/Banff-national-park-2025-15cm-RGBN-mosaic.tif',
  mr:'https://canelevation-dem.s3.ca-central-1.amazonaws.com/mrdem-30/mrdem-30-dtm.tif',
  h33:'https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-1m/3_3-mosaic-1m-dtm.tif',
- h34:'https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-1m/3_4-mosaic-1m-dtm.tif'
+ h34:'https://canelevation-dem.s3.ca-central-1.amazonaws.com/hrdem-mosaic-1m/3_4-mosaic-1m-dtm.tif',
+ // Peyto Glacier 2017 lidar DTM (Pradhananga et al. 2020, FRDR, CC BY 4.0), reprojected to the HRDEM grid (EPSG:3979, 1 m)
+ hpy:'https://raw.githubusercontent.com/scooterthedev/webUI/5fbb08a83b92ed1c10016f2aef984eb41b1d3840/lidar/peyto-2017-1m-dtm.tif'
 };
 const LIBS=['https://cdn.jsdelivr.net/npm/geotiff@3.1.0-beta.0/dist-browser/geotiff.js','https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.22.0/proj4.js'];
 const PARK_UTM=[477000,5615988,630012,5793000];
@@ -1095,7 +1100,7 @@ const style={
  projection:{type:projType},
  sources:{
   osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,maxzoom:16,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'},
-  dem:{type:'raster-dem',tiles:demTiles(),tileSize:256,maxzoom:17,encoding:'terrarium',attribution:'Terrain: <a href="https://open.canada.ca/data/en/dataset/18752265-bda3-498c-a4ba-9dfe68cb98da">NRCan MRDEM-30, HRDEM</a> (<a href="https://open.canada.ca/en/open-government-licence-canada">OGL-Canada</a>)'},
+  dem:{type:'raster-dem',tiles:demTiles(),tileSize:256,maxzoom:17,encoding:'terrarium',attribution:'Terrain: <a href="https://open.canada.ca/data/en/dataset/18752265-bda3-498c-a4ba-9dfe68cb98da">NRCan MRDEM-30, HRDEM</a> (<a href="https://open.canada.ca/en/open-government-licence-canada">OGL-Canada</a>), <a href="https://doi.org/10.20383/101.0259">Peyto Glacier 2017 lidar, Pradhananga et al.</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>)'},
   // relief shading for the basemap outside the park, built from the same DEM blocks as the terrain (512 px tiles drawn
   // from 256 px shading: the 30 m DEM has no finer detail to show); stretched beyond zoom 13
   rel:{type:'raster',tiles:relTiles(),tileSize:512,minzoom:5,maxzoom:13},
@@ -1132,7 +1137,8 @@ const VIEWS={
  banff:'51.17550,-115.57000,2600,62,205',
  louise:'51.41700,-116.22000,3000,65,250',
  moraine:'51.32170,-116.18600,4000,70,200',
- lidar:'51.12300,-115.43800,3500,66,300'
+ lidar:'51.12300,-115.43800,3500,66,300',
+ peyto:'51.66000,-116.57000,2400,70,200'
 };
 function parseView(h){
  h=decodeURIComponent(h||'').replace(/^#/,'');
